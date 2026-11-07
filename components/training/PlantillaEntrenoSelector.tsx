@@ -106,7 +106,7 @@ export default function PlantillaEntrenoSelector({ onSeleccionar, seleccionada, 
                     : { borderColor: 'var(--border)', background: 'var(--surface)' }
                 }
             >
-                <div className="p-4" onClick={() => { onSeleccionar(p); setExpandida(estaSeleccionada ? null : p.id) }}>
+                <div className="p-4" role="button" tabIndex={0} onClick={() => { onSeleccionar(p); setExpandida(estaSeleccionada ? null : p.id) }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSeleccionar(p); setExpandida(estaSeleccionada ? null : p.id) } }}>
                     <div className="flex items-start gap-3">
                         {/* Icono modalidad */}
                         <div

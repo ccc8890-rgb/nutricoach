@@ -252,7 +252,7 @@ function FlagCard({ flag }: { flag: FlagClinico }) {
   const cfg = SEVERIDAD_CONFIG[flag.severidad] ?? SEVERIDAD_CONFIG.bajo
   const [expandido, setExpandido] = useState(false)
   return (
-    <div className="rounded-xl p-3.5 cursor-pointer select-none transition-all" style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }} onClick={() => setExpandido(v => !v)}>
+    <div className="rounded-xl p-3.5 cursor-pointer select-none transition-all" style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }} role="button" tabIndex={0} aria-expanded={expandido} onClick={() => setExpandido(v => !v)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandido(v => !v) } }}>
       <div className="flex items-start gap-3">
         <div className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0" style={{ background: cfg.dot }} />
         <div className="flex-1 min-w-0">
