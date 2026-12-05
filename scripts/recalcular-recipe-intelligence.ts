@@ -31,9 +31,13 @@ type RecetaRow = RecipeIntelligenceInput & {
 }
 
 async function cargarRecetas() {
-  let query = supabase
-    .from('recetas')
-    .select(`
+  // PostgREST corta en 1.000 filas aunque se pida más: se pagina de 500 en 500 hasta LIMITE
+  const PAGINA = 500
+  const todas: RecetaRow[] = []
+  for (let desde = 0; desde < LIMITE; desde += PAGINA) {
+    let query = supabase
+      .from('recetas')
+      .select(`
       id, nombre, descripcion, instrucciones, tipo_plato, categoria,
       kcal, proteinas, carbohidratos, grasas, fibra, porciones,
       tiempo_prep_min, tiempo_coccion_min, score_calidad, adherencia_score,
@@ -42,15 +46,19 @@ async function cargarRecetas() {
       coste_estimado_nivel, nivel_elaboracion, objetivos, deportes, momentos, estilos, intolerancias,
       receta_ingredientes!receta_ingredientes_receta_id_fkey(nombre_libre, alimento_id, cantidad_gramos)
     `)
-    .order('created_at', { ascending: false })
-    .limit(LIMITE)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(desde, Math.min(desde + PAGINA, LIMITE) - 1)
 
-  if (ESTADO !== 'todas') query = query.eq('estado', ESTADO)
-  if (TAG) query = query.contains('tags', [TAG])
+    if (ESTADO !== 'todas') query = query.eq('estado', ESTADO)
+    if (TAG) query = query.contains('tags', [TAG])
 
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-  return (data ?? []) as RecetaRow[]
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    todas.push(...((data ?? []) as RecetaRow[]))
+    if (!data || data.length < PAGINA) break
+  }
+  return todas
 }
 
 async function main() {
