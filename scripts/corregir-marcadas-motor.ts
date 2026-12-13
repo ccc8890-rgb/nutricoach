@@ -27,6 +27,14 @@ for (const l of readFileSync(join(__dirname, '..', '.env.local'), 'utf8').split(
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '')
 }
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+
+/** Cambia los gramos de varias filas en una sola sentencia (todo o nada; función `motor_cambiar_gramos`). Lanza si falla: no queda nada a medias. */
+async function cambiarGramos(cambios: { id: string; gramos: number; limpiarOriginal?: boolean }[]): Promise<void> {
+  if (!cambios.length) return
+  const { data, error } = await db.rpc('motor_cambiar_gramos', { p: cambios.map(c => ({ id: c.id, gramos: c.gramos, limpiar_original: c.limpiarOriginal === true })) })
+  if (error) throw new Error(`no se pudieron cambiar los gramos (${error.message}); no se ha cambiado ninguno`)
+  if (data !== cambios.length) throw new Error(`se esperaban ${cambios.length} filas y cambiaron ${data}`)
+}
 const arg = (n: string) => process.argv.find(a => a.startsWith(`--${n}=`))?.split('=').slice(1).join('=')
 const APLICA = process.argv.includes('--aplica')
 const LIMITE = Number(arg('limite') ?? 10)
@@ -350,7 +358,7 @@ Devuelve JSON: {"titulo": null | "nuevo título", "raciones": null | número ent
 
   const antes = await bloqueantes(r.id)
   const previoTipo = { tipo_contenido: r.tipo_contenido, familia: r.familia, categoria: r.categoria, tipo_receta: r.tipo_receta }
-  for (const e of edits) await db.from('receta_ingredientes').update({ cantidad_gramos: e.gramos, cantidad_original: null, unidad_display: null }).eq('id', e.fila.id)
+  await cambiarGramos(edits.map(e => ({ id: e.fila.id, gramos: e.gramos, limpiarOriginal: true })))
   const camposReceta: Record<string, unknown> = { ...(titulo ? { nombre: titulo } : {}), ...(raciones != null ? { porciones: raciones } : {}) }
   if (tipo) {
     const familia = tipo === 'elaboracion' ? familiaElaboracion(titulo ?? r.nombre) : clasificarFicha({ nombre: titulo ?? r.nombre, categoria: r.categoria, tipo_receta: r.tipo_receta }).familia
@@ -360,7 +368,7 @@ Devuelve JSON: {"titulo": null | "nuevo título", "raciones": null | número ent
   const recalc = await recalcularMacrosReceta(db as any, r.id)
   const peor = nuevosBloqueantes(antes, await bloqueantes(r.id))
   if (peor.length) {
-    for (const e of edits) await db.from('receta_ingredientes').update({ cantidad_gramos: e.fila.cantidad_gramos }).eq('id', e.fila.id)
+    await cambiarGramos(edits.map(e => ({ id: e.fila.id, gramos: Number(e.fila.cantidad_gramos) })))
     await db.from('recetas').update({ nombre: r.nombre, porciones: r.porciones, ...previoTipo }).eq('id', r.id)
     await recalcularMacrosReceta(db as any, r.id)
     return { ok: false, motivo: `aplicar los cambios dejaba bloqueantes en el quality gate (${peor.join(', ')}); deshecho` }
@@ -579,7 +587,7 @@ Devuelve JSON: {"cantidades":[{"n":1,"gramos":0}]}`,
   if (!APLICA) return { ok: true, detalle: `[simulación] ${resumen}` }
 
   const antes = await bloqueantes(r.id)
-  for (const e of edits) await db.from('receta_ingredientes').update({ cantidad_gramos: e.gramos }).eq('id', e.fila.id) // cantidad_original sigue nula: la «≈» se mantiene
+  await cambiarGramos(edits.map(e => ({ id: e.fila.id, gramos: e.gramos }))) // cantidad_original sigue nula: la «≈» se mantiene
   const recalc = await recalcularMacrosReceta(db as any, r.id)
   const principal = /comida|cena|almuerzo/i.test(r.tipo_plato ?? '') && (r.tipo_receta ?? 'completa') === 'completa'
   const [min, max] = principal ? [150, 1000] : [60, 1100]
@@ -587,7 +595,7 @@ Devuelve JSON: {"cantidades":[{"n":1,"gramos":0}]}`,
   const peor = nuevosBloqueantes(antes, await bloqueantes(r.id))
   const absurdo = recalc && plausibleAntes && (recalc.kcal < min || recalc.kcal > max)
   if (peor.length || absurdo) {
-    for (const e of edits) await db.from('receta_ingredientes').update({ cantidad_gramos: e.fila.cantidad_gramos }).eq('id', e.fila.id)
+    await cambiarGramos(edits.map(e => ({ id: e.fila.id, gramos: Number(e.fila.cantidad_gramos) })))
     await recalcularMacrosReceta(db as any, r.id)
     return { ok: false, motivo: `las cantidades propuestas ${absurdo ? `dejaban ${recalc!.kcal} kcal/ración` : `dejaban bloqueantes (${peor.join(', ')})`}; deshecho` }
   }
@@ -605,11 +613,11 @@ async function aceiteFritura(r: Receta): Promise<Resultado> {
   const resumen = ajustes.map(a => `${filas.find(f => f.id === a.id)?.nombre_libre} ${a.de}→${a.a} g`).join('; ')
   if (!APLICA) return { ok: true, detalle: `[simulación] aceite de fritura: ${resumen}` }
   const antes = await bloqueantes(r.id)
-  for (const a of ajustes) await db.from('receta_ingredientes').update({ cantidad_gramos: a.a }).eq('id', a.id)
+  await cambiarGramos(ajustes.map(a => ({ id: a.id, gramos: a.a })))
   const recalc = await recalcularMacrosReceta(db as any, r.id)
   const peor = nuevosBloqueantes(antes, await bloqueantes(r.id))
   if (peor.length) {
-    for (const a of ajustes) await db.from('receta_ingredientes').update({ cantidad_gramos: a.de }).eq('id', a.id)
+    await cambiarGramos(ajustes.map(a => ({ id: a.id, gramos: a.de })))
     await recalcularMacrosReceta(db as any, r.id)
     return { ok: false, motivo: `bajar el aceite de fritura dejaba bloqueantes (${peor.join(', ')}); deshecho` }
   }

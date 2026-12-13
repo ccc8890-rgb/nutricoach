@@ -44,10 +44,15 @@ export async function ejecutarDirector(
   const ejecucionId = await iniciarAuditoriaDirector(db, modo, options)
 
   // Obtener clientes activos
-  const { data: clientes, error } = await db
+  const { data: todos, error } = await db
     .from('clientes')
-    .select('id')
+    .select('id, profile:profiles!profile_id(email)')
     .eq('activo', true)
+  // Los clientes de prueba (@nutricoach-test.dev) no hacen check-in ni entrenan: solo generaban alertas falsas
+  // de riesgo y retención (y gasto de IA) que llenaban la bandeja del coach. Se siguen usando para probar dietas y planes.
+  const clientes = (todos as unknown as { id: string; profile: { email?: string | null } | null }[] | null)
+    ?.filter(c => !c.profile?.email?.endsWith('@nutricoach-test.dev'))
+    .map(({ id }) => ({ id })) ?? null
 
   if (error || !clientes) {
     const resultado = { clientes_procesados: 0, tareas_generadas: 0, errores: ['No se pudieron cargar clientes'], duracion_ms: Date.now() - inicio, dry_run: options.dryRun === true, ejecucion_id: ejecucionId }

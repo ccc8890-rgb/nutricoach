@@ -22,4 +22,23 @@ assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite para freír', g
 assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite', gramos: 300 }, { id: 'b', nombre: 'Pollo', gramos: 600 }], 'Cocinar en la freidora de aire 15 min.', 2), [])
 // «Freír» en los pasos pero en freidora sin aceite (13-12-2026, revisión de Codex): no se toca
 assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite de oliva', gramos: 300 }, { id: 'b', nombre: 'Pollo', gramos: 600 }], 'Marinar con el aceite. Freír en la freidora sin aceite 15 min.', 2), [])
+
+// Cada aceite se liga a su paso: el de marinada queda intacto y solo se ajusta el girasol nombrado al freír
+assert.deepEqual(ajusteAceiteFritura([
+  { id: 'm', nombre: 'Aceite de oliva', gramos: 100 },
+  { id: 'f', nombre: 'Aceite de girasol', gramos: 500 },
+  { id: 'p', nombre: 'Pollo', gramos: 400 },
+], '1. Marinar el pollo con aceite de oliva.\n2. Freír en aceite de girasol hasta dorar.', 2), [{ id: 'f', de: 500, a: 40 }])
+
+// Si el paso no concreta el tipo de aceite, solo se ajusta la fila de mayor cantidad
+assert.deepEqual(ajusteAceiteFritura([
+  { id: 'a', nombre: 'Aceite de oliva', gramos: 300 },
+  { id: 'b', nombre: 'Aceite vegetal', gramos: 500 },
+  { id: 'p', nombre: 'Patata', gramos: 400 },
+], '## Fase 1\n1. Cortar las patatas.\n## Fase 2\n2. Freír en aceite hasta dorar.', 2), [{ id: 'b', de: 500, a: 40 }])
+// «aceite» en otra frase del mismo paso: sigue siendo fritura
+assert.deepEqual(ajusteAceiteFritura([
+  { id: 'a', nombre: 'Aceite de girasol', gramos: 800 },
+  { id: 'p', nombre: 'Patata', gramos: 600 },
+], 'Calienta el aceite. Fríe las patatas hasta dorar.', 2), [{ id: 'a', de: 800, a: 60 }])
 console.log('fritura OK')

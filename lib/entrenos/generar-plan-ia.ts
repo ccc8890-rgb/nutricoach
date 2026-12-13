@@ -39,9 +39,17 @@ export interface ProveedorIA {
 export const PROVEEDOR_POR_DEFECTO: ProveedorIA = {
   nombre: 'enrutado', url: '', claveEnv: '', modelo: 'enrutado',
   llamar: async (sistema, usuario) => {
-    const r = await llamarIA('plan_entreno', { sistema, usuario, json: true, presupuestoMs: PRESUPUESTO_PLAN_MS, esfuerzo: process.env.IA_ESFUERZO_PLAN === 'high' ? 'high' : 'medium' })
+    const r = await llamarIA('plan_entreno', { sistema, usuario, json: true, presupuestoMs: PRESUPUESTO_PLAN_MS, esfuerzo: esfuerzoPlan() })
     return { texto: r.texto, uso: r.uso, modelo: `${r.proveedor}:${r.modelo}`, intentos: r.intentos }
   },
+}
+
+/** Esfuerzo de razonamiento del plan: `IA_ESFUERZO_PLAN` (low | medium | high); por defecto low.
+ * Medido 13-12-2026 con el plan de Carlos (Opus): low 77 s y medium 115 s, mismo plan y 0 hallazgos.
+ * Con low cabe dentro de los 300 s de Vercel con margen para el bucle de corrección. */
+function esfuerzoPlan(): 'low' | 'medium' | 'high' {
+  const e = process.env.IA_ESFUERZO_PLAN
+  return e === 'medium' || e === 'high' ? e : 'low'
 }
 
 /** Tiempo máximo de toda la generación (las rutas dejan 300 s). La corrección solo se intenta si queda margen. */
