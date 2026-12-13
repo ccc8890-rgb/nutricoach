@@ -361,7 +361,7 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
         // Sin datos reales, las 2 primeras semanas no suben: primero se comprueba qué hace de verdad el atleta.
         const calibrando = baseSupuesta && i < 2
         if (calibrando) notas.push('Semana de calibración: no hay datos reales de carrera, se parte de una estimación y no se sube hasta ver qué hace de verdad.')
-        const siguiente = previaFueDescarga || calibrando ? volumen : Math.min(pico, volumen * (1 + paso))
+        const siguiente = previaFueDescarga || calibrando || (fijado && i === 0) ? volumen : Math.min(pico, volumen * (1 + paso))
         v = reincorporando ? Math.min(siguiente, base) : recuperando ? Math.min(siguiente, Math.max(previo!, volumen * (1 + crecimiento))) : siguiente
         volumen = v
         cargaSeguidas++

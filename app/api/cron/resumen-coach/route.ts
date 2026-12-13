@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     db.from('recetas').select('id', { count: 'exact', head: true }).gte('created_at', haceSemana),
     db.from('profiles').select('email').eq('role', 'coach'),
   ])
-  const fallo = ejec.error ?? integ.error ?? crons.error ?? tareas.error ?? coaches.error
+  const fallo = ejec.error ?? integ.error ?? crons.error ?? tareas.error ?? porRevisar.error ?? nuevas.error ?? coaches.error
   if (fallo) {
     console.error('[resumen-coach]', fallo.message)
     await registrarCron(db, 'resumen-coach', 1, 'no se pudieron leer los datos')
@@ -59,7 +59,8 @@ export async function GET(req: NextRequest) {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey || destinos.length === 0) {
     await registrarCron(db, 'resumen-coach', 1, !apiKey ? 'RESEND_API_KEY no configurada' : 'sin coach con email')
-    return NextResponse.json({ enviado: false, asunto: resumen.asunto })
+    // Sin configuración no hay correo: error visible en Vercel (no un 200 que parece correcto).
+    return NextResponse.json({ enviado: false, error: 'Resumen sin enviar: falta configuración' }, { status: 503 })
   }
   const { Resend } = await import('resend')
   const resend = new Resend(apiKey)

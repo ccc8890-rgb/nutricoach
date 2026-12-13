@@ -20,4 +20,6 @@ assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite para freír', g
 
 // Freidora de aire no es fritura en aceite
 assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite', gramos: 300 }, { id: 'b', nombre: 'Pollo', gramos: 600 }], 'Cocinar en la freidora de aire 15 min.', 2), [])
+// «Freír» en los pasos pero en freidora sin aceite (13-12-2026, revisión de Codex): no se toca
+assert.deepEqual(ajusteAceiteFritura([{ id: 'a', nombre: 'Aceite de oliva', gramos: 300 }, { id: 'b', nombre: 'Pollo', gramos: 600 }], 'Marinar con el aceite. Freír en la freidora sin aceite 15 min.', 2), [])
 console.log('fritura OK')

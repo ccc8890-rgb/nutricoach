@@ -61,6 +61,10 @@ export async function PUT(
     body[campo] = numero
   }
 
+  if (typeof body.km_semana_inicio === 'number' && typeof body.km_semana_pico === 'number' && body.km_semana_pico < body.km_semana_inicio) {
+    return NextResponse.json({ error: 'Los km de la semana de más carga no pueden ser menos que los del inicio' }, { status: 400 })
+  }
+
   const { data, error } = await db
     .from('perfil_entreno_cliente')
     .upsert(

@@ -31,7 +31,8 @@ export const RUTAS_POR_DEFECTO: Record<TareaIA, RutaModelo[]> = {
   analisis_rendimiento: [CLAUDE_OPUS, GPT, DEEPSEEK],
   // Revisor del recetario: calidad/coste (Opus solo bajo petición con IA_RUTA_REVISION_RECETA)
   revision_receta: [CLAUDE_SONNET_RAPIDO, GPT_RAPIDO, DEEPSEEK],
-  texto_barato: [DEEPSEEK, DEEPSEEK_PRO],
+  // Si DeepSeek falla o no tiene saldo, GPT como respaldo: los agentes diarios no deben quedarse mudos.
+  texto_barato: [DEEPSEEK, DEEPSEEK_PRO, GPT_RAPIDO],
   // «Mis platos»: lee una foto. DeepSeek no ve imágenes, así que no entra en esta ruta.
   plato_foto: [CLAUDE_SONNET_RAPIDO, GPT_RAPIDO],
 }

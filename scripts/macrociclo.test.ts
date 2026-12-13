@@ -261,6 +261,7 @@ assert.ok(conGrowthChecks > 500, `pocas comprobaciones de crecimiento: ${conGrow
 {
   const r = planificarMacrociclo(base({ vdot: 45, minutosSemanaActuales: 45, volumenPrevio: 150, tiradaMasLargaMin: 76, competicion: carrera(9, 'running_hm', 99), volumenFijadoKm: { inicio: 34, pico: 42 } }))
   const carga = r.semanas.filter(w => !w.descarga && w.fase !== 'tapering' && w.fase !== 'carrera')
+  assert.ok(Math.abs(r.semanas[0].minutos - r.parametros.volumenBase) <= 5, `la semana 1 es exactamente el inicio fijado (${r.semanas[0].minutos} vs ${r.parametros.volumenBase})`)
   assert.ok(r.semanas[0].minutos >= 180 && r.semanas[0].minutos <= 200, `semana 1 con 34 km (${r.semanas[0].minutos} min)`)
   const picoR = Math.max(...carga.map(w => w.minutos))
   assert.ok(picoR >= 225 && picoR <= 245, `pico con 42 km (${picoR} min)`)

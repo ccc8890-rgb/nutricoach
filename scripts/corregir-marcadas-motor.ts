@@ -684,8 +684,9 @@ async function mainAuto() {
     const pasos: [string, () => Promise<Resultado>][] = [
       ['base', () => reenlazarABase(r)],
       ['enlaces', () => corregirIngredientes(r)],
-      ['fritura', () => aceiteFritura(r)],
+      // Fritura después del estimador: el estimador trabaja con las cantidades leídas al empezar y pisaría el ajuste.
       ...(reel ? [['cantidades', () => estimarCantidades(r)] as [string, () => Promise<Resultado>]] : []),
+      ['fritura', () => aceiteFritura(r)],
       ...(reel ? [['kcal', () => contrasteKcal(r)] as [string, () => Promise<Resultado>]] : []),
       ...(reel ? [['raciones', async () => { const x = await corregirDesdeNota(r, '', ['raciones_kcal']); return !x.ok && x.motivo.includes('no ven nada que cambiar') ? { ok: true, detalle: 'raciones plausibles' } as Resultado : x }] as [string, () => Promise<Resultado>]] : []),
     ]
