@@ -6,6 +6,7 @@
 // Reglas (criterio de entrenador de híbridos, no cifras de un estudio):
 //  - Una sesión híbrida con trabajo de pierna (sentadilla, wall balls, sled push, zancadas…) no va el día de la tirada ni de una sesión de
 //    calidad, ni el día anterior a ninguna de las dos: llegaría con las piernas cargadas a la sesión que más importa de la semana.
+//  - Pierna preferiblemente a 3 o más días de la tirada (preferencia, no regla dura).
 //  - Dos sesiones de pierna, con al menos 2 días entre ellas (≥ 48 h de recuperación del mismo grupo).
 //  - Una híbrida de tren superior puede compartir día con un rodaje fácil (doble sesión), nunca con tirada o calidad.
 //  - Los días distintos de entreno no superan los días disponibles del atleta; siempre queda al menos un día de descanso completo.
@@ -103,6 +104,7 @@ export function repartirHibridas(runs: RunFijo[], hibridas: HibridaPlan[], diasD
         if (hibridas[i].pierna) {
           if (antesDeClave.has(d)) { duras++; puntos += 1000 }
           if (despuesDeTirada.has(d)) puntos += 40 // pierna el día después de la tirada: se evita, no es regla dura
+          if (tirada.includes(d + 2)) puntos += 30 // pierna a 2 días de la tirada: mejor más lejos para llegar fresco (Carlos, 13-12-2026)
         }
       }
       for (let a = 0; a < indicesPierna.length; a++) for (let b = a + 1; b < indicesPierna.length; b++) {

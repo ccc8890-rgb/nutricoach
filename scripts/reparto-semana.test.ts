@@ -93,4 +93,10 @@ assert.ok(rc.dias.every(d => d !== 4), `ninguna híbrida con carrera el viernes:
   assert.ok(!r.dias.includes(1) && !r.dias.includes(5), 'ningún gym el día de calidad o tirada')
   assert.ok(r.dias[0] !== 0 && r.dias[0] !== 4, 'pierna no el día antes de calidad o tirada')
 }
+// Pierna con al menos 2 días de margen antes de la tirada cuando se puede (Carlos, 13-12-2026): tempo martes, tirada sábado →
+// pierna el miércoles (día después del tempo) y tren superior el jueves con el rodaje, en vez de pierna el jueves.
+{
+  const r = repartirHibridas([{ tipo: 'tempo', dia: 1 }, { tipo: 'rodaje', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }], [{ pierna: true }, { pierna: false }], 6)
+  assert.deepEqual(r.dias, [2, 3])
+}
 console.log('reparto-semana: OK')
