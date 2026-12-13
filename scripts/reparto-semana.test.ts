@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { repartirHibridas, tieneTrabajoDePierna, validarRepartoSemana, diaNumero } from '../lib/entrenos/reparto-semana'
+import { repartirHibridas, tieneTrabajoDePierna, validarRepartoSemana, diaNumero, runsDelBloque } from '../lib/entrenos/reparto-semana'
 import { planificarMacrociclo, type EntradaMacro } from '../lib/entrenos/macrociclo'
 
 // ── Clasificación de pierna ──
@@ -77,4 +77,20 @@ assert.ok(validarRepartoSemana(sieteDias, null).some(h => h.codigo === 'sin_dia_
 const rc = repartirHibridas([{ tipo: 'tirada', dia: 5 }, { tipo: 'series', dia: 1 }, { tipo: 'rodaje', dia: 3 }], [{ pierna: true, conCarrera: true }, { pierna: false, conCarrera: true }, { pierna: false, conCarrera: true }], 5)
 assert.ok(rc.dias.every(d => d !== 4), `ninguna híbrida con carrera el viernes: ${rc.dias}`)
 
+// Un día de carrera que pasa a calidad dentro del bloque (semana 1 rodaje, semana 4 tempo) cuenta como calidad para colocar el gym:
+// la semana tipo es la misma las 4 semanas, así que el gym no puede caer ese día ni la pierna el día antes (caso del plan de Carlos, 13-12-2026).
+{
+  const bloque = [
+    { sesiones: [{ tipo: 'rodaje', dia: 1 }, { tipo: 'rodaje', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }] },
+    { sesiones: [{ tipo: 'rodaje', dia: 1 }, { tipo: 'rodaje', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }] },
+    { sesiones: [{ tipo: 'tempo', dia: 1 }, { tipo: 'rodaje', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }] },
+    { sesiones: [{ tipo: 'tempo', dia: 1 }, { tipo: 'series', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }] }, // fuera del bloque de 3
+  ]
+  const runs = runsDelBloque(bloque, 3)
+  assert.deepEqual(runs, [{ tipo: 'tempo', dia: 1 }, { tipo: 'rodaje', dia: 3 }, { tipo: 'rodaje', dia: 4 }, { tipo: 'tirada', dia: 5 }])
+  const r = repartirHibridas(runs, [{ pierna: true }, { pierna: false }], 6)
+  assert.equal(r.avisos.length, 0)
+  assert.ok(!r.dias.includes(1) && !r.dias.includes(5), 'ningún gym el día de calidad o tirada')
+  assert.ok(r.dias[0] !== 0 && r.dias[0] !== 4, 'pierna no el día antes de calidad o tirada')
+}
 console.log('reparto-semana: OK')

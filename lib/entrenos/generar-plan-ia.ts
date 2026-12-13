@@ -8,7 +8,7 @@ import { siguienteFaseBloque, type FaseBloque } from '@/lib/entrenos/bloques'
 import type { PerfilEntrenoCliente } from '@/types'
 import { construirContextoRendimiento } from '@/lib/rendimiento/contexto'
 import { validarSemanaCarrera, tipoDeSesionCarrera, type ContextoValidacion, type ResultadoValidacion } from '@/lib/entrenos/validar-plan-carrera'
-import { DIAS_NOMBRE, diaNumero, repartirHibridas, tieneCarreraTrasEstacion, tieneTrabajoDePierna, validarRepartoSemana } from '@/lib/entrenos/reparto-semana'
+import { DIAS_NOMBRE, diaNumero, repartirHibridas, runsDelBloque, tieneCarreraTrasEstacion, tieneTrabajoDePierna, validarRepartoSemana } from '@/lib/entrenos/reparto-semana'
 import { planificarMacrociclo, type ResultadoMacro } from '@/lib/entrenos/macrociclo'
 import { construirEntradaMacro } from '@/lib/entrenos/macro-desde-cliente'
 import { formatearRitmo } from '@/lib/entrenos/ritmos'
@@ -650,6 +650,8 @@ ${instruccionDuracion}
           c.dia_semana = nuevo
           return { tipo: sk.tipo, dia: sk.dia }
         })
+        // La semana tipo se repite las 4 semanas: un día que pasa a calidad a mitad de bloque cuenta como calidad para colocar el gym.
+        runsFijos = runsDelBloque([{ sesiones: runsFijos }, ...(macrociclo?.semanas.slice(1, 4) ?? [])], 4)
       } else {
         avisosReparto.push(`La IA devolvió ${carreras.length} sesiones de carrera y el esqueleto prevé ${esqueletoSemana.sesiones.length}: se respetan los días que puso la IA para la carrera.`)
         runsFijos = carreras.map(c => ({ tipo: tipoMacro(tipoDeSesionCarrera({ nombre: String(c.nombre ?? '') })), dia: diaNumero(c.dia_semana) })).filter(r => r.dia >= 0)

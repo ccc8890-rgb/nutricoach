@@ -15,6 +15,22 @@ export type TipoRunEsqueleto = 'rodaje' | 'tirada' | 'tempo' | 'series' | 'ritmo
 const ES_CALIDAD = (t: string) => t === 'tempo' || t === 'series' || t === 'ritmo_carrera'
 
 export interface RunFijo { tipo: string; dia: number }
+
+/**
+ * Carreras de la semana tipo vistas a lo largo del bloque: la semana tipo se repite todas las semanas y la calidad suele entrar a mitad de
+ * bloque (semana 1 rodaje, semana 4 tempo en el mismo día). Un día cuenta como calidad o tirada si lo es en alguna semana del bloque, para que
+ * el gym nunca caiga ese día ni la pierna el día antes en ninguna semana. Los tipos de la semana 1 se conservan si no cambian.
+ */
+export function runsDelBloque(semanas: { sesiones: RunFijo[] }[], semanasBloque: number): RunFijo[] {
+  const bloque = semanas.slice(0, Math.max(1, semanasBloque))
+  const base = bloque[0]?.sesiones ?? []
+  const pesoTipo = (t: string) => (t === 'tirada' ? 2 : ES_CALIDAD(t) ? 1 : 0)
+  return base.map(r => {
+    let tipo = r.tipo
+    for (const w of bloque) for (const x of w.sesiones) if (x.dia === r.dia && pesoTipo(x.tipo) > pesoTipo(tipo)) tipo = x.tipo
+    return { tipo, dia: r.dia }
+  })
+}
 export interface HibridaPlan { pierna: boolean; /** Lleva carrera tras la estación (Hyrox): no el día antes de la tirada. */ conCarrera?: boolean }
 
 const PIERNA = /sentadilla|squat|wall ?ball|zancada|lunge|peso muerto|deadlift|sled push|empuje de trineo|prensa|hip thrust|b[uú]lgara|burpee broad|step ?up|thruster/i
