@@ -270,6 +270,8 @@ export interface PerfilEntrenoCliente {
   cliente_id: string
   sport_modality?: SportModality
   objetivo_especifico?: string
+  km_semana_inicio?: number | null
+  km_semana_pico?: number | null
   nivel?: PlantillaEntrenoNivel
   dias_disponibles: number
   mejor_momento_sesion?: 'manana' | 'tarde' | 'noche' | 'variable'

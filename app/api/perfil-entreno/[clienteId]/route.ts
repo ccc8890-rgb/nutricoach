@@ -46,6 +46,21 @@ export async function PUT(
   // `marcas` las escribe el atleta (al guardar este formulario no deben pisarse con una copia vieja) y las claves de identidad no se cambian.
   delete body.marcas; delete body.id; delete body.cliente_id; delete body.created_at
 
+  for (const campo of ['km_semana_inicio', 'km_semana_pico'] as const) {
+    if (!(campo in body)) continue // si no viene, no se toca lo guardado
+    const valor = body[campo]
+    if (valor === '' || valor === null || valor === undefined) {
+      body[campo] = null
+      continue
+    }
+
+    const numero = typeof valor === 'number' ? valor : Number(valor)
+    if (!Number.isFinite(numero) || numero < 0 || numero > 200) {
+      return NextResponse.json({ error: `${campo} debe estar entre 0 y 200` }, { status: 400 })
+    }
+    body[campo] = numero
+  }
+
   const { data, error } = await db
     .from('perfil_entreno_cliente')
     .upsert(

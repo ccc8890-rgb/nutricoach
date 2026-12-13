@@ -45,7 +45,8 @@ export const PROVEEDOR_POR_DEFECTO: ProveedorIA = {
 }
 
 /** Tiempo máximo de toda la generación (las rutas dejan 300 s). La corrección solo se intenta si queda margen. */
-const PRESUPUESTO_PLAN_MS = 280_000
+// Vercel corta a los 300 s; los scripts locales pueden dar más margen con IA_PRESUPUESTO_PLAN_MS.
+const PRESUPUESTO_PLAN_MS = Number(process.env.IA_PRESUPUESTO_PLAN_MS) || 280_000
 const MARGEN_PARA_CORREGIR_MS = 130_000
 
 export class ErrorGeneracionPlan extends Error {

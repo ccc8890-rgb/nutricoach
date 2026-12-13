@@ -159,6 +159,35 @@ export default function PerfilEntrenoForm({ clienteId }: { clienteId: string }) 
           />
         </label>
 
+        <div className="space-y-1">
+          <div className="grid grid-cols-2 gap-4">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--text-muted)]">Km/semana al empezar</span>
+              <input
+                className="input"
+                type="number" min={0} max={200} step={0.1}
+                value={form.km_semana_inicio ?? ''}
+                onChange={e => set('km_semana_inicio', e.target.value === '' ? null : Number(e.target.value))}
+                placeholder="—"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--text-muted)]">Km/semana en la semana de más carga</span>
+              <input
+                className="input"
+                type="number" min={0} max={200} step={0.1}
+                value={form.km_semana_pico ?? ''}
+                onChange={e => set('km_semana_pico', e.target.value === '' ? null : Number(e.target.value))}
+                placeholder="—"
+              />
+            </label>
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Si lo rellenas, el plan usa estos km en lugar de calcularlos con el reloj.
+          </p>
+        </div>
+
         <div className="grid grid-cols-2 gap-4">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-[var(--text-muted)]">Días disponibles / semana</span>
