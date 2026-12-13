@@ -37,6 +37,8 @@ export interface EntradaMacro {
   semanasParon: number
   /** Sesiones de fuerza o híbridas que ya tiene en su semana (no se suman más). */
   sesionesFuerzaFijas: number
+  /** Tras una bajada temporal de volumen (sin parón): lo que corría antes. El plan sube más deprisa (15 %/semana) hasta recuperarlo. */
+  volumenPrevio?: number | null
   /** Duración de la sesión de carrera más larga de los últimos 30 días (reloj); sin dato se supone a partir del volumen. */
   tiradaMasLargaMin?: number | null
   /** Sesiones de calidad por semana que el atleta ya hace de verdad (reloj, últimas semanas). Si ya entrena con calidad, la fase base no se la quita. */
@@ -285,13 +287,21 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
   // ── Volumen: crecimiento gradual con descargas, tope por prueba y por tiempo disponible ──
   const picoTipico = PICO_MIN[clase][nivel]
   const semanasDeCarga = fases.filter(f => f !== 'tapering' && f !== 'carrera' && f !== 'retorno').length
-  const alcanzable = base * Math.pow(1 + crecimiento, Math.max(0, semanasDeCarga - Math.floor(semanasDeCarga / descargaCada)))
+  const previo = e.volumenPrevio && e.volumenPrevio > base && !lesionado ? e.volumenPrevio : null
+  const semanasSubida = Math.max(0, semanasDeCarga - Math.floor(semanasDeCarga / descargaCada))
+  // Tras una bajada se recupera lo que ya corría a un 15 %/semana y, desde ahí, se sigue al ritmo normal.
+  const subidaRapida = previo ? Math.min(semanasSubida, Math.ceil(Math.log(previo / base) / Math.log(1.15))) : 0
+  const alcanzable = previo
+    ? Math.min(previo, base * Math.pow(1.15, subidaRapida)) * Math.pow(1 + crecimiento, semanasSubida - subidaRapida)
+    : base * Math.pow(1 + crecimiento, semanasSubida)
+  if (previo) avisos.push(`Viene de una bajada de volumen (antes ~${previo} min/semana): se parte de ${base} min y se recupera lo que corría a un 15 % por semana, más rápido que el 10 % habitual porque la forma de base no se ha perdido (Daniels).`)
   // Híbridos con 3+ sesiones de fuerza fijas: la fuerza consume la misma recuperación que la carrera, así que el volumen de carrera no puede crecer sin techo
   // (criterio de entrenador; el entrenamiento concurrente exige repartir la tolerancia entre ambos estímulos).
   const TOPE_HIBRIDO = 1.35
   const hibrido = e.sesionesFuerzaFijas >= 3
-  const pico = Math.max(base, Math.min(picoTipico, alcanzable, hibrido ? base * TOPE_HIBRIDO : Infinity))
-  if (hibrido && Math.min(picoTipico, alcanzable) > base * TOPE_HIBRIDO) avisos.push(`Con ${e.sesionesFuerzaFijas} sesiones de fuerza fijas a la semana, el volumen de carrera se limita a ~${Math.round(base * TOPE_HIBRIDO)} min/semana (35 % sobre su base): subir más compite con la recuperación de la fuerza. Es criterio de entrenador; se revisa con cómo responda.`)
+  const baseHibrido = Math.max(base, previo ?? 0)
+  const pico = Math.max(base, Math.min(picoTipico, alcanzable, hibrido ? baseHibrido * TOPE_HIBRIDO : Infinity))
+  if (hibrido && Math.min(picoTipico, alcanzable) > baseHibrido * TOPE_HIBRIDO) avisos.push(`Con ${e.sesionesFuerzaFijas} sesiones de fuerza fijas a la semana, el volumen de carrera se limita a ~${Math.round(baseHibrido * TOPE_HIBRIDO)} min/semana (35 % sobre su base): subir más compite con la recuperación de la fuerza. Es criterio de entrenador; se revisa con cómo responda.`)
   if (comp && alcanzable < picoTipico * 0.9 && semanasDeCarga > 0) {
     avisos.push(`En el tiempo disponible el volumen solo puede llegar a ~${Math.round(pico)} min/semana (lo habitual para esta prueba y nivel es ~${picoTipico}): el objetivo realista es llegar bien, no el volumen típico de un plan completo.`)
   }
@@ -334,12 +344,13 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
       } else {
         // Tras una descarga se retoma el nivel anterior sin subir; después se sube. Tras un parón se reincorpora más deprisa hasta el volumen habitual.
         const reincorporando = volumen < base * 0.99 && retorno
-        const paso = reincorporando ? Math.max(crecimiento, 0.15) : crecimiento
+        const recuperando = previo !== null && volumen < previo * 0.99
+        const paso = reincorporando || recuperando ? Math.max(crecimiento, 0.15) : crecimiento
         // Sin datos reales, las 2 primeras semanas no suben: primero se comprueba qué hace de verdad el atleta.
         const calibrando = baseSupuesta && i < 2
         if (calibrando) notas.push('Semana de calibración: no hay datos reales de carrera, se parte de una estimación y no se sube hasta ver qué hace de verdad.')
         const siguiente = previaFueDescarga || calibrando ? volumen : Math.min(pico, volumen * (1 + paso))
-        v = reincorporando ? Math.min(siguiente, base) : siguiente
+        v = reincorporando ? Math.min(siguiente, base) : recuperando ? Math.min(siguiente, Math.max(previo!, volumen * (1 + crecimiento))) : siguiente
         volumen = v
         cargaSeguidas++
       }

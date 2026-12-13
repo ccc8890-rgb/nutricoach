@@ -244,4 +244,18 @@ for (let k = 0; k < 400; k++) {
   assert.ok(hard(r) <= hard(s0), `la salud añadió intensidad ${id}`)
 }
 assert.ok(conGrowthChecks > 500, `pocas comprobaciones de crecimiento: ${conGrowthChecks}`)
+// Vuelta tras una bajada de volumen (13-12-2026): parte de 91 y recupera los ~152 previos a un 15 %/semana; sin el dato sube al ritmo normal.
+{
+  const conPrevio = planificarMacrociclo(base({ minutosSemanaActuales: 91, volumenPrevio: 152, competicion: carrera(9, 'running_hm', 99) }))
+  const sinPrevio = planificarMacrociclo(base({ minutosSemanaActuales: 91, competicion: carrera(9, 'running_hm', 99) }))
+  const picoCon = Math.max(...conPrevio.semanas.map(w => w.minutos)), picoSin = Math.max(...sinPrevio.semanas.map(w => w.minutos))
+  assert.ok(picoCon >= 150, `tras una bajada debe recuperar el volumen previo (pico ${picoCon})`)
+  assert.ok(picoCon > picoSin, 'con volumen previo sube más que sin él')
+  for (let k = 1; k < conPrevio.semanas.length; k++) {
+    const a = conPrevio.semanas[k - 1].minutos, b = conPrevio.semanas[k].minutos
+    if (!conPrevio.semanas[k].descarga && !conPrevio.semanas[k - 1].descarga) assert.ok(b <= Math.ceil(a * 1.16 / 5) * 5 + 5, `salto semanal acotado (${a} → ${b})`)
+  }
+  assert.ok(conPrevio.avisos.some(a => a.includes('bajada de volumen')))
+}
+
 console.log('macrociclo.test OK')

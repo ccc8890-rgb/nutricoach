@@ -289,6 +289,7 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
     let macrociclo: ResultadoMacro | null = null
     let macroFaltan: string[] = []
     const contextoValidacion: ContextoValidacion = { ritmos: null, minutosRealesSemana: null }
+    let lineaReglaVolumen = ''
     try {
       const { estado: e } = await construirContextoRendimiento(sb, cliente_id, new Date().toISOString().slice(0, 10))
       contextoValidacion.ritmos = e.ritmos
@@ -303,7 +304,8 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
         if (e.carga) lineas.push(`- Forma (CTL) ${e.carga.ctl}, fatiga (ATL) ${e.carga.atl}, frescura ${e.carga.tsb}.`)
         if (e.retorno) lineas.push('- ⚠️ Vuelve de un parón reciente: volumen y calidad deben empezar bajos y progresar despacio.')
         const cap = e.capacidadCarreraSemana && e.capacidadCarreraSemana > 0 ? e.capacidadCarreraSemana : e.minutosCarreraPorSemana
-        lineas.push(`- REGLA DURA (dos lados): el volumen semanal de carrera del plan debe estar ENTRE el 90 % y el 120 % de su capacidad demostrada (~${cap} min/semana: es el 80 % de su mejor semana reciente; su media de 4 semanas, ${e.minutosCarreraPorSemana} min, incluye semanas bajas por viajes o descansos). Quedarse por debajo es tan mal fallo como pasarse: un plan que no llega a lo que ya tolera no produce mejora. Si hay que subir, hazlo en bloques progresivos (≤10 %/semana) y nunca bajes por debajo de su carga real salvo parón, lesión o descarga declarada.${e.tiradaLarga ? ` Su salida más larga reciente fue de ${e.tiradaLarga.minutos} min: la tirada del plan no debe quedar muy por debajo.` : ''}`)
+        lineaReglaVolumen = `- REGLA DURA (dos lados): el volumen semanal de carrera del plan debe estar ENTRE el 90 % y el 120 % de su capacidad demostrada (~${cap} min/semana: es el 80 % de su mejor semana reciente; su media de 4 semanas, ${e.minutosCarreraPorSemana} min, incluye semanas bajas por viajes o descansos). Quedarse por debajo es tan mal fallo como pasarse: un plan que no llega a lo que ya tolera no produce mejora. Si hay que subir, hazlo en bloques progresivos (≤10 %/semana) y nunca bajes por debajo de su carga real salvo parón, lesión o descarga declarada.${e.tiradaLarga ? ` Su salida más larga reciente fue de ${e.tiradaLarga.minutos} min: la tirada del plan no debe quedar muy por debajo.` : ''}`
+        lineas.push(lineaReglaVolumen)
       } else {
         lineas.push('- Sin entrenos de carrera registrados en el reloj: empieza conservador y deja claro que el volumen inicial es una estimación.')
       }
@@ -329,7 +331,11 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
           sb.from('entrenos_realizados').select('fecha,tipo,duracion_s').eq('cliente_id', cliente_id).gte('fecha', new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10)),
           sb.from('planes_entrenamiento').select('sesiones:sesiones_entrenamiento(nombre)').eq('cliente_id', cliente_id).eq('activo', true).maybeSingle(),
         ])
-        const fuerzaFija = esHibridoHyroxRunning ? 3 : ((planFijo?.sesiones as { nombre: string }[] | undefined) ?? []).filter(x => /fuerza|h[ií]brid|gym|hyrox|upper|lower|torso|pierna/i.test(x.nombre ?? '')).length
+        const fuerzaPlan = esHibridoHyroxRunning ? 3 : ((planFijo?.sesiones as { nombre: string }[] | undefined) ?? []).filter(x => /fuerza|h[ií]brid|gym|hyrox|upper|lower|torso|pierna/i.test(x.nombre ?? '')).length
+        // Corredor preparando una prueba A/B de carrera: 2 sesiones de fuerza bastan para mantenerla y mejorar la economía de carrera
+        // (Rønnestad y Mujika 2014; Blagrove 2018); una tercera compite con la recuperación de la carrera.
+        const pruebaCarrera = /running|maraton|trail/i.test(String((comp?.[0] as { disciplina?: string } | undefined)?.disciplina ?? ''))
+        const fuerzaFija = !esHibridoHyroxRunning && pruebaCarrera ? Math.min(fuerzaPlan, 2) : fuerzaPlan
         const { entrada, faltan } = construirEntradaMacro({
           hoy: hoyIso,
           cliente: { nivel: cliente.nivel ?? null, edad: cliente.edad ?? null, sexo: cliente.sexo ?? null },
@@ -342,6 +348,11 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
         })
         // El protocolo híbrido fija 3 sesiones de carrera por semana.
         if (esHibridoHyroxRunning) entrada.diasCorrer = 3
+        // Tras una bajada de volumen el validador mide el salto desde el mismo punto de partida que el esqueleto, no desde las semanas flojas.
+        if (entrada.volumenPrevio && entrada.minutosSemanaActuales) {
+          contextoValidacion.capacidadSemana = Math.max(contextoValidacion.capacidadSemana ?? 0, entrada.minutosSemanaActuales)
+          if (lineaReglaVolumen) bloqueReloj = bloqueReloj.replace(lineaReglaVolumen, `- VOLUMEN: el último mes bajó (antes corría ~${entrada.volumenPrevio} min/semana, sin parar del todo). El volumen de partida es ${entrada.minutosSemanaActuales} min/semana y sube según el ESQUELETO de abajo: síguelo tal cual, no lo rebajes a las semanas flojas.`)
+        }
         macrociclo = planificarMacrociclo(entrada)
         bloqueReloj += textoObjetivos(objetivosAnio, hoyObjetivos)
         macroFaltan = faltan

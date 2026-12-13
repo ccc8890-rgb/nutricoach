@@ -99,4 +99,14 @@ assert.equal(sesionMasLarga30d([run('2026-10-07', 90), run('2026-09-25', 70), ru
 assert.equal(sesionMasLarga30d([run('2026-08-01', 150)], hoy), null)
 assert.equal(construirEntradaMacro(base).entrada.tiradaMasLargaMin, 90)
 
+// Bajada temporal sin parón (caso real de Carlos, 13-12-2026): 4 semanas flojas tras un mes fuerte → se parte del 60 % del mes anterior
+const bajada = analizarVolumen([34, 54, 76, 31, 113, 118, 221, 156], 1)
+assert.equal(bajada.minutos, 91, 'bajada: 60 % de la media previa (152)')
+assert.equal(bajada.semanasParon, 0)
+assert.ok(bajada.nota?.includes('Bajó'))
+// Variación normal (no llega a la mitad): no cambia
+assert.equal(analizarVolumen([100, 100, 100, 100, 150, 150, 150, 150], 1).minutos, 100)
+// Sin historial previo suficiente: no se inventa
+assert.equal(analizarVolumen([30, 30, 30, 30, 150, 0, 0, 0], 1).minutos, 30)
+
 console.log('macro-desde-cliente.test OK')

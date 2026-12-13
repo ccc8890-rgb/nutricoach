@@ -83,6 +83,11 @@ export function minutosPorSemana(entrenos: DatosClienteMacro['entrenos'], hoy: s
   return semanas.map(x => Math.round(x))
 }
 
+/** Las 4 últimas semanas cuentan como bajada si quedan por debajo de esta fracción de las 4 anteriores. */
+const UMBRAL_BAJADA = 0.5
+/** Tras una bajada, el plan parte de esta fracción del volumen previo (Daniels: 50-75 %). */
+const FRACCION_RETORNO_BAJADA = 0.6
+
 export interface AnalisisVolumen {
   /** Volumen habitual del que parte el plan: media de las semanas con carrera, ignorando una semana suelta en cero (enfermedad, viaje). null si no hay datos. */
   minutos: number | null
@@ -90,6 +95,8 @@ export interface AnalisisVolumen {
   /** Semanas de parón de las que vuelve (0 si no hay parón reciente). Incluye las primeras semanas ya de vuelta: el retorno aún no ha acabado. */
   semanasParon: number
   nota: string | null
+  /** Tras una bajada de volumen sin parón: lo que corría de media en las 4 semanas anteriores (el plan puede volver a ello deprisa). */
+  volumenPrevio?: number | null
 }
 
 /**
@@ -133,6 +140,15 @@ export function analizarVolumen(semanas: number[], diasDesdeUltimaCarrera: numbe
   const ceros = ult4.length - con.length
   // Una semana suelta en cero no cuenta; con más ceros se promedian todas (el atleta corre de forma irregular).
   const m = ceros <= 1 ? media(con) : media(ult4)
+  // Bajada temporal sin parar del todo (trabajo, viaje, cansancio): si las 4 últimas semanas quedan por debajo de la mitad de las 4 anteriores,
+  // la forma no se ha perdido entera. Se parte del 60 % de lo que corría antes (criterio de retorno de Daniels: tras 1-5 semanas de carga
+  // reducida se vuelve al 50-75 % del volumen previo y se recupera en pocas semanas), no de la semana floja.
+  const antes = previas(4)
+  const mAntes = antes.length >= 3 ? media(antes) : null
+  if (m !== null && mAntes !== null && m < mAntes * UMBRAL_BAJADA) {
+    const desde = Math.round(mAntes * FRACCION_RETORNO_BAJADA)
+    if (desde > m) return { minutos: desde, volumenPrevio: mAntes, semanasConDatos: con.length, semanasParon: 0, nota: `Bajó de ~${mAntes} a ~${m} min/semana en el último mes sin dejar de correr: se parte del ${Math.round(FRACCION_RETORNO_BAJADA * 100)} % de lo que corría antes (${desde} min), no de la semana floja (Daniels, retorno tras carga reducida).` }
+  }
   return { minutos: m, semanasConDatos: con.length, semanasParon: 0, nota: ceros === 1 ? 'Una semana sin correr en las últimas 4 (enfermedad o viaje): no se rebaja el volumen habitual por ella.' : null }
 }
 
@@ -207,6 +223,7 @@ export function construirEntradaMacro(d: DatosClienteMacro): ResultadoEntradaMac
       condicionesSalud: d.onboarding?.condiciones_salud ?? null,
       semanasParon,
       sesionesFuerzaFijas: d.sesionesFuerzaFijas,
+      volumenPrevio: analisis.volumenPrevio ?? null,
       tiradaMasLargaMin: sesionMasLarga30d(d.entrenos, d.hoy),
       calidadHabitual: d.calidadHabitual ?? null,
     },
