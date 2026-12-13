@@ -18,7 +18,7 @@ import { llamarIA } from '@/lib/ia/enrutador'
 import { problemasDelPlan, promptDeReparacion } from '@/lib/entrenos/reparar-plan'
 import { faseDeBloqueSegunObjetivos, normalizarEstado, normalizarPrioridad, textoObjetivos, type ObjetivoAnual } from '@/lib/entrenos/objetivos-anuales'
 import { esValoracion, textoMarcasYFeedback, type Marcas } from '@/lib/entrenos/marcas'
-import { ESTACIONES_POR_FASE, nombreEstacion, textoPliometriaParaNivel, validarHibridoHyrox } from '@/lib/entrenos/hyrox-estaciones'
+import { ESTACIONES_POR_FASE, hibridoConPrioridadCarrera, nombreEstacion, textoPliometriaParaNivel, validarHibridoHyrox } from '@/lib/entrenos/hyrox-estaciones'
 import { senalesRecuperacion, textoSenales } from '@/lib/entrenos/senales-recuperacion'
 import { extraerJsonPlan, resolverEvidenciaPlan } from '@/lib/entrenos/evidencia-plan'
 
@@ -243,6 +243,29 @@ ${lineasCarrera}
 FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 2010/2017 (hipertrofia accesoria).`
     }
 
+    /**
+     * Híbrido preparando una carrera de running A/B (p. ej. la media maratón de Carlos): la carrera manda.
+     * 4 sesiones de carrera del esqueleto + 2 de gym (pierna con pliometría; tren superior con 2-3 estaciones Hyrox de remate).
+     * Sin carrera comprometida dentro del gym: los km ya los fija el esqueleto. Fuerza 2/semana: Rønnestad y Mujika 2014; Blagrove 2018.
+     */
+    function construirProtocoloHibridoPrioridadCarrera(fase: FaseBloque, carreraDelEsqueleto?: string, nivelAtleta?: string | null): string {
+      const lineasCarrera = carreraDelEsqueleto
+        ? `• 4 sesiones de CARRERA, EXACTAMENTE las del esqueleto calculado (tipo y duración): ${carreraDelEsqueleto}. No añadas ni cambies tipos ni minutos. Pon en "tipo_sesion": "carrera" y en el nombre el tipo (Tirada larga, Rodaje, Series, Tempo). El DÍA de cada sesión lo fija el sistema: pon cualquiera.`
+        : `• 4 sesiones de CARRERA: tirada larga en fin de semana, 1 sesión de calidad (series o tempo) y 2 rodajes suaves. "tipo_sesion": "carrera".`
+      return `HÍBRIDO CON PRIORIDAD A LA CARRERA — Bloque actual: ${fase}
+El atleta es híbrido (gym + Hyrox) pero ahora prepara una carrera de running: la carrera es lo primero. El gym mantiene la fuerza y algo de Hyrox sin quitar piernas a la carrera.
+
+REPARTO SEMANAL OBLIGATORIO — EXACTAMENTE 6 SESIONES EN TOTAL:
+${lineasCarrera}
+• 2 sesiones de GYM ("tipo_sesion": "hibrido"), y solo 2:
+  1) «Pierna y potencia»: bloque "pliometria" al principio (${textoPliometriaParaNivel(nivelAtleta)}), después fuerza de pierna pesada y con pocas repeticiones (sentadilla o peso muerto 3-5 series de 3-6 reps, RIR 2-3; zancada búlgara o step-up), gemelo/sóleo y core antirrotación. Sin estaciones de pierna hasta el fallo ni carrera dentro de la sesión.
+  2) «Tren superior + Hyrox»: empuje, tracción y hombro (press, remo, dominadas o jalón, press militar, bíceps), y AL FINAL un remate de 2-3 estaciones Hyrox de tren superior (SkiErg, Sled Pull, Remo ergómetro, Farmers Carry), 2-3 rondas moderadas; pueden ir encadenadas ("encadenado": true, mismas series, descanso 0 salvo en la última). SIN ejercicios de pierna.
+• Nada de «Carrera continua» ni series de carrera dentro de las sesiones de gym: los kilómetros los pone el esqueleto.
+• ${fase === 'Deload' ? MODULACION_POR_FASE.Deload : 'Cargas de gym estables durante el bloque (mantener, no buscar marcas): el estímulo nuevo lo pone la carrera.'}
+
+FUENTES: Rønnestad y Mujika 2014, Blagrove 2018 (fuerza y economía de carrera), Ramírez-Campillo 2021 (pliometría), Daniels (VDOT running).`
+    }
+
     const esHibridoHyroxRunning = modalidadFoco === 'hibrido'
 
     // Si no se especifica fase de bloque, calcularla a partir del plan más
@@ -253,6 +276,7 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
     const { data: objetivosBD } = await sb.from('competiciones').select('nombre,fecha_competicion,disciplina,prioridad,estado').eq('cliente_id', cliente_id).eq('activo', true).gte('fecha_competicion', hoyObjetivos).order('fecha_competicion').limit(12)
     const objetivosAnio: ObjetivoAnual[] = (objetivosBD ?? []).map(o => ({ nombre: String(o.nombre), fecha: String(o.fecha_competicion), disciplina: (o.disciplina as string | null) ?? null, prioridad: normalizarPrioridad(o.prioridad), estado: normalizarEstado(o.estado) }))
     let faseBloqueObjetivo: FaseBloque = 'Base'
+    const prioridadCarrera = esHibridoHyroxRunning && hibridoConPrioridadCarrera(objetivosAnio, hoyObjetivos)
     if (esHibridoHyroxRunning) {
       if (faseBloqueObjetivoBody) {
         faseBloqueObjetivo = faseBloqueObjetivoBody
@@ -281,12 +305,14 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
       }
     }
 
-    let protocoloDeporte = esHibridoHyroxRunning
+    let protocoloDeporte = prioridadCarrera
+      ? construirProtocoloHibridoPrioridadCarrera(faseBloqueObjetivo, undefined, String(nivel))
+      : esHibridoHyroxRunning
       ? construirProtocoloHibridoHyroxRunning(faseBloqueObjetivo, undefined, String(nivel))
       : (SPORT_PROTOCOLS[modalidadFoco] ?? SPORT_PROTOCOLS.funcional)
 
     const instruccionDuracion = esHibridoHyroxRunning
-      ? `1. Plan de EXACTAMENTE 6 sesiones/semana — CUENTA el array "sesiones" antes de responder: debe tener longitud 6, ni 5 ni 7. Reparto fijo: 3 híbridas + 3 carrera. EXACTAMENTE 4 semanas de duración (este bloque completo, sin semana de descarga adicional — el Deload es un bloque entero cuando corresponda en la rotación)`
+      ? `1. Plan de EXACTAMENTE 6 sesiones/semana — CUENTA el array "sesiones" antes de responder: debe tener longitud 6, ni 5 ni 7. Reparto fijo: ${prioridadCarrera ? '2 de gym + 4 de carrera' : '3 híbridas + 3 carrera'}. EXACTAMENTE 4 semanas de duración (este bloque completo, sin semana de descarga adicional — el Deload es un bloque entero cuando corresponda en la rotación)`
       : `1. Plan de ${Math.min(diasSemana, 5)} sesiones/semana, 8-12 semanas de duración`
 
     const instruccionCargasConcretas = esHibridoHyroxRunning
@@ -344,7 +370,7 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
         // Corredor preparando una prueba A/B de carrera: 2 sesiones de fuerza bastan para mantenerla y mejorar la economía de carrera
         // (Rønnestad y Mujika 2014; Blagrove 2018); una tercera compite con la recuperación de la carrera.
         const pruebaCarrera = /running|maraton|trail/i.test(String((comp?.[0] as { disciplina?: string } | undefined)?.disciplina ?? ''))
-        const fuerzaFija = !esHibridoHyroxRunning && pruebaCarrera ? Math.min(fuerzaPlan, 2) : fuerzaPlan
+        const fuerzaFija = prioridadCarrera ? 2 : !esHibridoHyroxRunning && pruebaCarrera ? Math.min(fuerzaPlan, 2) : fuerzaPlan
         const { entrada, faltan } = construirEntradaMacro({
           hoy: hoyIso,
           cliente: { nivel: cliente.nivel ?? null, edad: cliente.edad ?? null, sexo: cliente.sexo ?? null },
@@ -355,8 +381,8 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
           sesionesFuerzaFijas: fuerzaFija,
           calidadHabitual: e.intensidad.valoracion !== 'sin_datos' && e.intensidad.pctDura >= 5 ? 1 : 0,
         })
-        // El protocolo híbrido fija 3 sesiones de carrera por semana.
-        if (esHibridoHyroxRunning) entrada.diasCorrer = 3
+        // El protocolo híbrido fija 3 sesiones de carrera por semana; con prioridad a la carrera, 4.
+        if (esHibridoHyroxRunning) entrada.diasCorrer = prioridadCarrera ? 4 : 3
         // Tras una bajada de volumen el validador mide el salto desde el mismo punto de partida que el esqueleto, no desde las semanas flojas.
         if (entrada.volumenPrevio && entrada.minutosSemanaActuales && !entrada.volumenFijadoKm) {
           contextoValidacion.capacidadSemana = Math.max(contextoValidacion.capacidadSemana ?? 0, entrada.minutosSemanaActuales)
@@ -375,7 +401,8 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
         if (w) {
           if (esHibridoHyroxRunning) {
             const NOMBRE_TIPO: Record<string, string> = { rodaje: 'rodaje fácil', tirada: 'tirada larga', tempo: 'tempo', series: 'series', ritmo_carrera: 'ritmo de carrera', strides: 'rodaje con progresiones' }
-            protocoloDeporte = construirProtocoloHibridoHyroxRunning(faseBloqueObjetivo, w.sesiones.map(x => `${NOMBRE_TIPO[x.tipo] ?? x.tipo} ${x.minutos} min`).join(' + '), String(nivel))
+            const carreraEsq = w.sesiones.map(x => `${NOMBRE_TIPO[x.tipo] ?? x.tipo} ${x.minutos} min`).join(' + ')
+            protocoloDeporte = prioridadCarrera ? construirProtocoloHibridoPrioridadCarrera(faseBloqueObjetivo, carreraEsq, String(nivel)) : construirProtocoloHibridoHyroxRunning(faseBloqueObjetivo, carreraEsq, String(nivel))
           }
           contextoValidacion.esqueleto = { minutos: w.minutos, salidas: w.salidas, tiradaMin: w.tiradaMin, sesionesCalidad: w.sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera'].includes(x.tipo)).length }
           const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
@@ -566,7 +593,7 @@ ${instruccionDuracion}
       }))
       const hay = ses.some(x => x.tipo_sesion === 'carrera' || /carrera|tirada|rodaje|tempo|series/i.test(x.nombre))
       return problemasDelPlan({
-        hallazgos: [...(hay ? validarSemanaCarrera(ses, contextoValidacion).hallazgos : []), ...(esHibridoHyroxRunning ? validarHibridoHyrox((plan.sesiones as Record<string, unknown>[]) ?? [], faseBloqueObjetivo) : [])],
+        hallazgos: [...(hay ? validarSemanaCarrera(ses, contextoValidacion).hallazgos : []), ...(esHibridoHyroxRunning ? validarHibridoHyrox((plan.sesiones as Record<string, unknown>[]) ?? [], faseBloqueObjetivo, { prioridadCarrera }) : [])],
         sesiones: ses.length,
         sesionesEsperadas: esHibridoHyroxRunning ? 6 : null,
         evidencia: resolverEvidenciaPlan(plan, estudios),
@@ -644,14 +671,14 @@ ${instruccionDuracion}
     }))
     const validacion = sesionesGeneradas.some(x => x.tipo_sesion === 'carrera' || /carrera|tirada|rodaje|tempo|series/i.test(x.nombre)) ? validarSemanaCarrera(sesionesGeneradas, contextoValidacion) : null
     if (validacion && esHibridoHyroxRunning) {
-      validacion.hallazgos.push(...validarHibridoHyrox(sesionesBrutas, faseBloqueObjetivo))
+      validacion.hallazgos.push(...validarHibridoHyrox(sesionesBrutas, faseBloqueObjetivo, { prioridadCarrera }))
       validacion.hallazgos.push(...validarRepartoSemana(sesionesBrutas.map(x => ({ nombre: String(x.nombre ?? ''), dia_semana: x.dia_semana ?? null, ejercicios: x.ejercicios, esCarrera: esCarreraBruta(x), tipoCarrera: esCarreraBruta(x) ? tipoDeSesionCarrera({ nombre: String(x.nombre ?? '') }) : undefined })), diasDisponiblesPerfil))
     }
 
 
     return {
       planIA,
-      nombrePlan: esHibridoHyroxRunning ? `Híbrido Hyrox + Running — ${faseBloqueObjetivo}` : ((planIA.nombre_plan as string) ?? `Plan IA — ${modalidadFoco}`),
+      nombrePlan: prioridadCarrera ? `Híbrido con prioridad a la carrera — ${faseBloqueObjetivo}` : esHibridoHyroxRunning ? `Híbrido Hyrox + Running — ${faseBloqueObjetivo}` : ((planIA.nombre_plan as string) ?? `Plan IA — ${modalidadFoco}`),
       duracionSemanas: esHibridoHyroxRunning ? 4 : normalizarDuracionSemanas(planIA.duracion_semanas),
       esHibrido: esHibridoHyroxRunning,
       faseBloque: esHibridoHyroxRunning ? faseBloqueObjetivo : null,

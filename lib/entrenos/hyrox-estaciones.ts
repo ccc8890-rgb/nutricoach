@@ -3,6 +3,17 @@
 // Criterio de entrenador de híbridos (no cifras de un estudio): en una carrera real se hacen las 8, así que a lo largo de un ciclo de bloques
 // (Base → Fuerza → Resistencia) tienen que haber salido todas, no solo las cuatro de siempre.
 import type { Hallazgo } from './validar-plan-carrera'
+import { objetivoPrincipal, type ObjetivoAnual } from './objetivos-anuales'
+
+/**
+ * Atleta híbrido cuyo próximo objetivo A/B es una carrera de running (media, maratón, 10K, trail): mientras prepara esa carrera
+ * el plan da prioridad a correr (4 carreras del esqueleto + 2 sesiones de gym con algo de Hyrox), sin el protocolo Hyrox completo.
+ * Al pasar la carrera, o si antes hay una prueba de Hyrox, vuelve solo el protocolo completo. Decisión de Carlos (13-12-2026).
+ */
+export function hibridoConPrioridadCarrera(objetivos: ObjetivoAnual[], hoy: string): boolean {
+  const o = objetivoPrincipal(objetivos, hoy)
+  return !!o && /running|carrera|marat[oó]n|maraton|trail|10k|5k/i.test(o.disciplina ?? '') && !/hyrox/i.test(o.disciplina ?? '')
+}
 
 export type EstacionHyrox = 'skierg' | 'sled_push' | 'sled_pull' | 'burpee_broad_jump' | 'remo' | 'farmers_carry' | 'sandbag_lunges' | 'wall_balls'
 
@@ -45,12 +56,15 @@ const lista = (s: SesionPlan) => (Array.isArray(s.ejercicios) ? s.ejercicios : [
 /** Longitud máxima de un combinado: más de 3 seguidos ya no es un bloque técnico sino un circuito entero. */
 export const MAX_ENCADENADOS = 3
 
-export function validarHibridoHyrox(sesiones: SesionPlan[], fase: string): Hallazgo[] {
+export function validarHibridoHyrox(sesiones: SesionPlan[], fase: string, opciones: { prioridadCarrera?: boolean } = {}): Hallazgo[] {
   const h: Hallazgo[] = []
   const ejercicios = sesiones.flatMap(lista)
 
   const objetivo = ESTACIONES_POR_FASE[fase]
-  if (objetivo) {
+  if (opciones.prioridadCarrera) {
+    // Preparando una carrera de running: basta con mantener algo de Hyrox (2-3 estaciones de tren superior en una sesión de gym).
+    if (estacionesEnNombres(ejercicios.map(e => String(e.nombre ?? ''))).size === 0) h.push({ nivel: 'aviso', codigo: 'sin_estaciones', texto: 'El atleta quiere mantener algo de Hyrox mientras prepara la carrera: añade 2-3 estaciones de tren superior (SkiErg, Sled Pull, Remo, Farmers Carry) al final de la sesión de tren superior.' })
+  } else if (objetivo) {
     const cubiertas = estacionesEnNombres(ejercicios.map(e => String(e.nombre ?? '')))
     const faltan = objetivo.filter(id => !cubiertas.has(id))
     if (faltan.length > (fase === 'Deload' ? 1 : 0)) h.push({ nivel: 'aviso', codigo: 'estaciones_incompletas', texto: `La semana de fase ${fase} debería cubrir estas estaciones de Hyrox y no aparecen: ${faltan.map(nombreEstacion).join(', ')}. Repártelas entre las sesiones híbridas (2-3 estaciones por sesión; las de pierna van en la sesión de Pierna).` })
