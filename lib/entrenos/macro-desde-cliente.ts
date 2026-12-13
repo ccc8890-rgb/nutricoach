@@ -16,6 +16,9 @@ export interface DatosClienteMacro {
     patron_lesiones: unknown
     restricciones_temporales: string | null
     capacidad_recuperacion: string | null
+    /** Km de carrera por semana fijados por el coach (inicio y semana de más carga). */
+    km_semana_inicio?: number | string | null
+    km_semana_pico?: number | string | null
   } | null
   /** Competición activa más próxima registrada en `competiciones`. */
   competicion: { fecha_competicion: string; disciplina: string | null; tiempo_objetivo_min: number | null; objetivo: string | null } | null
@@ -206,6 +209,10 @@ export function construirEntradaMacro(d: DatosClienteMacro): ResultadoEntradaMac
   else if (semanasConDatos < 3 && semanasParon === 0) supuestos.push(`Volumen actual calculado con solo ${semanasConDatos} de las 4 últimas semanas con carrera.`)
   if (analisis.nota) supuestos.push(analisis.nota)
 
+  const kmInicio = Number(d.perfil?.km_semana_inicio ?? 0) || 0
+  const kmPico = Number(d.perfil?.km_semana_pico ?? 0) || 0
+  if (kmInicio > 0) supuestos.push(`Volumen fijado por el coach: ${kmInicio}${kmPico > kmInicio ? `-${kmPico}` : ''} km/semana (manda sobre lo calculado con el reloj).`)
+
   return {
     entrada: {
       hoy: d.hoy,
@@ -226,6 +233,7 @@ export function construirEntradaMacro(d: DatosClienteMacro): ResultadoEntradaMac
       volumenPrevio: analisis.volumenPrevio ?? null,
       tiradaMasLargaMin: sesionMasLarga30d(d.entrenos, d.hoy),
       calidadHabitual: d.calidadHabitual ?? null,
+      volumenFijadoKm: kmInicio > 0 ? { inicio: kmInicio, pico: kmPico > 0 ? kmPico : kmInicio } : null,
     },
     faltan,
     supuestos,

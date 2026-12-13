@@ -349,11 +349,17 @@ FUENTES: Laursen & Buchheit (Hyrox/HIIT), Daniels (VDOT running), Schoenfeld 201
         // El protocolo híbrido fija 3 sesiones de carrera por semana.
         if (esHibridoHyroxRunning) entrada.diasCorrer = 3
         // Tras una bajada de volumen el validador mide el salto desde el mismo punto de partida que el esqueleto, no desde las semanas flojas.
-        if (entrada.volumenPrevio && entrada.minutosSemanaActuales) {
+        if (entrada.volumenPrevio && entrada.minutosSemanaActuales && !entrada.volumenFijadoKm) {
           contextoValidacion.capacidadSemana = Math.max(contextoValidacion.capacidadSemana ?? 0, entrada.minutosSemanaActuales)
           if (lineaReglaVolumen) bloqueReloj = bloqueReloj.replace(lineaReglaVolumen, `- VOLUMEN: el último mes bajó (antes corría ~${entrada.volumenPrevio} min/semana, sin parar del todo). El volumen de partida es ${entrada.minutosSemanaActuales} min/semana y sube según el ESQUELETO de abajo: síguelo tal cual, no lo rebajes a las semanas flojas.`)
         }
         macrociclo = planificarMacrociclo(entrada)
+        // Volumen fijado por el coach: el validador y el prompt miden desde ese punto de partida, no desde el reloj.
+        if (entrada.volumenFijadoKm) {
+          contextoValidacion.capacidadSemana = macrociclo.parametros.volumenBase
+          const linea = `- VOLUMEN FIJADO POR EL COACH: ${entrada.volumenFijadoKm.inicio} km/semana al empezar y hasta ${entrada.volumenFijadoKm.pico} km en la semana de más carga (~${macrociclo.parametros.volumenBase}-${macrociclo.parametros.volumenPico} min). Es decisión del coach: sigue el ESQUELETO de abajo tal cual y no lo rebajes por las semanas flojas del reloj.`
+          bloqueReloj = lineaReglaVolumen && bloqueReloj.includes(lineaReglaVolumen) ? bloqueReloj.replace(lineaReglaVolumen, linea) : bloqueReloj + '\n' + linea
+        }
         bloqueReloj += textoObjetivos(objetivosAnio, hoyObjetivos)
         macroFaltan = faltan
         const w = macrociclo.semanas[0]

@@ -43,6 +43,8 @@ export interface EntradaMacro {
   tiradaMasLargaMin?: number | null
   /** Sesiones de calidad por semana que el atleta ya hace de verdad (reloj, últimas semanas). Si ya entrena con calidad, la fase base no se la quita. */
   calidadHabitual?: number | null
+  /** Volumen fijado por el coach (km de carrera por semana al empezar y en la semana de más carga). Manda sobre el reloj y los topes de prudencia del motor. */
+  volumenFijadoKm?: { inicio: number; pico: number } | null
 }
 
 export interface SesionMacro {
@@ -216,7 +218,7 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
   // Crecimiento semanal: 10 % de referencia, más corto con cualquier factor de prudencia (criterio; Nielsen 2014: saltos > 30 % → más lesiones).
   const crecimientoBase = lesionado ? 0.05 : prudente ? 0.07 : nivel === 'avanzado' && !recuperacionBaja ? 0.1 : 0.08
   // Con anemia o déficit de hierro la carga casi no sube hasta que el médico confirme la recuperación (criterio de prudencia).
-  const crecimiento = salud.anemia ? Math.min(crecimientoBase, 0.03) : crecimientoBase
+  let crecimiento = salud.anemia ? Math.min(crecimientoBase, 0.03) : crecimientoBase
   const descargaCada = nivel === 'principiante' || veterano || recuperacionBaja ? 3 : 4
 
   // Volumen de partida.
@@ -231,7 +233,14 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
     supuestos.push(`Sin volumen real en el reloj: se parte de ${base} min/semana (supuesto para nivel ${nivel}).`)
     datosFaltantes.push('Volumen real de carrera por semana (minutos o kilómetros de las últimas 4 semanas)')
   }
-  const retorno = e.semanasParon > 0
+  // Volumen fijado por el coach: km → minutos con su ritmo suave (algo más rápido de media por la calidad); sin VDOT se suponen 6:00/km.
+  const fijado = e.volumenFijadoKm && e.volumenFijadoKm.inicio > 0 ? e.volumenFijadoKm : null
+  const minPorKm = (e.vdot ? (ritmosDesdeVdot(e.vdot)?.E ?? 360) : 360) / 60 * 0.95
+  if (fijado) {
+    base = fijado.inicio * minPorKm
+    avisos.push(`Volumen fijado por el coach: ${fijado.inicio} km/semana al empezar y hasta ${Math.max(fijado.inicio, fijado.pico)} km en la semana de más carga (~${Math.round(base)}-${Math.round(Math.max(fijado.inicio, fijado.pico) * minPorKm)} min). Manda sobre el volumen del reloj y los topes de prudencia del motor; la tirada sigue limitada a +10 % sobre la más larga de las 4 semanas anteriores (Frandsen 2025).`)
+  }
+  const retorno = e.semanasParon > 0 && !fijado
   if (retorno) avisos.push(`Vuelve de ${e.semanasParon} semanas sin correr: las primeras semanas se reconstruyen con volumen reducido y solo carrera suave (Daniels).`)
 
   // Salidas por semana: las que pide, acotadas por nivel, días y lesiones; las sesiones de fuerza fijas ocupan días.
@@ -287,7 +296,7 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
   // ── Volumen: crecimiento gradual con descargas, tope por prueba y por tiempo disponible ──
   const picoTipico = PICO_MIN[clase][nivel]
   const semanasDeCarga = fases.filter(f => f !== 'tapering' && f !== 'carrera' && f !== 'retorno').length
-  const previo = e.volumenPrevio && e.volumenPrevio > base && !lesionado ? e.volumenPrevio : null
+  const previo = !fijado && e.volumenPrevio && e.volumenPrevio > base && !lesionado ? e.volumenPrevio : null
   const semanasSubida = Math.max(0, semanasDeCarga - Math.floor(semanasDeCarga / descargaCada))
   // Tras una bajada se recupera lo que ya corría a un 15 %/semana y, desde ahí, se sigue al ritmo normal.
   const subidaRapida = previo ? Math.min(semanasSubida, Math.ceil(Math.log(previo / base) / Math.log(1.15))) : 0
@@ -300,9 +309,12 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
   const TOPE_HIBRIDO = 1.35
   const hibrido = e.sesionesFuerzaFijas >= 3
   const baseHibrido = Math.max(base, previo ?? 0)
-  const pico = Math.max(base, Math.min(picoTipico, alcanzable, hibrido ? baseHibrido * TOPE_HIBRIDO : Infinity))
-  if (hibrido && Math.min(picoTipico, alcanzable) > baseHibrido * TOPE_HIBRIDO) avisos.push(`Con ${e.sesionesFuerzaFijas} sesiones de fuerza fijas a la semana, el volumen de carrera se limita a ~${Math.round(baseHibrido * TOPE_HIBRIDO)} min/semana (35 % sobre su base): subir más compite con la recuperación de la fuerza. Es criterio de entrenador; se revisa con cómo responda.`)
-  if (comp && alcanzable < picoTipico * 0.9 && semanasDeCarga > 0) {
+  const picoFijado = fijado ? Math.max(fijado.inicio, fijado.pico) * minPorKm : null
+  const pico = picoFijado ?? Math.max(base, Math.min(picoTipico, alcanzable, hibrido ? baseHibrido * TOPE_HIBRIDO : Infinity))
+  // Con volumen fijado, la subida semanal es la que lleva del inicio al pico en las semanas de carga disponibles.
+  if (picoFijado) crecimiento = picoFijado > base ? Math.pow(picoFijado / base, 1 / Math.max(1, semanasSubida - 1)) - 1 : 0
+  if (!fijado && hibrido && Math.min(picoTipico, alcanzable) > baseHibrido * TOPE_HIBRIDO) avisos.push(`Con ${e.sesionesFuerzaFijas} sesiones de fuerza fijas a la semana, el volumen de carrera se limita a ~${Math.round(baseHibrido * TOPE_HIBRIDO)} min/semana (35 % sobre su base): subir más compite con la recuperación de la fuerza. Es criterio de entrenador; se revisa con cómo responda.`)
+  if (!fijado && comp && alcanzable < picoTipico * 0.9 && semanasDeCarga > 0) {
     avisos.push(`En el tiempo disponible el volumen solo puede llegar a ~${Math.round(pico)} min/semana (lo habitual para esta prueba y nivel es ~${picoTipico}): el objetivo realista es llegar bien, no el volumen típico de un plan completo.`)
   }
   if (comp && nivel === 'principiante' && /maraton|trail_largo|ultra/.test(comp.disciplina) && semanasMax! < 16) {
@@ -313,9 +325,9 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
   /** Nivel de carga en el que está el atleta (el que se retoma tras una descarga). */
   let volumen = base
   // Sesión más larga de los últimos 30 días: la del reloj o, si no hay dato, una estimación a partir del volumen (se declara).
-  const tiradaRefInicial = e.tiradaMasLargaMin && e.tiradaMasLargaMin > 0 ? e.tiradaMasLargaMin : Math.max(MIN_TIRADA, redondea5(base * 0.35))
+  const tiradaRefInicial = Math.max(e.tiradaMasLargaMin && e.tiradaMasLargaMin > 0 ? e.tiradaMasLargaMin : Math.max(MIN_TIRADA, redondea5(base * 0.35)), fijado ? redondea5(base * 0.3) : 0)
   if (!(e.tiradaMasLargaMin && e.tiradaMasLargaMin > 0)) supuestos.push(`Sin dato de su sesión más larga de los últimos 30 días: se supone ~${tiradaRefInicial} min (35 % del volumen semanal) para limitar cuánto puede crecer la sesión más larga.`)
-  const baseSupuesta = e.minutosSemanaActuales === null
+  const baseSupuesta = e.minutosSemanaActuales === null && !fijado
   let cargaSeguidas = 0
   let previaFueDescarga = false
 

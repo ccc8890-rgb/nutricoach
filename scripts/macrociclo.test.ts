@@ -257,5 +257,16 @@ assert.ok(conGrowthChecks > 500, `pocas comprobaciones de crecimiento: ${conGrow
   }
   assert.ok(conPrevio.avisos.some(a => a.includes('bajada de volumen')))
 }
+// Volumen fijado por el coach (13-12-2026): manda sobre el reloj; con 34→42 km y VDOT 45 arranca en ~190 min y llega a ~235.
+{
+  const r = planificarMacrociclo(base({ vdot: 45, minutosSemanaActuales: 45, volumenPrevio: 150, tiradaMasLargaMin: 76, competicion: carrera(9, 'running_hm', 99), volumenFijadoKm: { inicio: 34, pico: 42 } }))
+  const carga = r.semanas.filter(w => !w.descarga && w.fase !== 'tapering' && w.fase !== 'carrera')
+  assert.ok(r.semanas[0].minutos >= 180 && r.semanas[0].minutos <= 200, `semana 1 con 34 km (${r.semanas[0].minutos} min)`)
+  const picoR = Math.max(...carga.map(w => w.minutos))
+  assert.ok(picoR >= 225 && picoR <= 245, `pico con 42 km (${picoR} min)`)
+  assert.ok(r.avisos.some(a => a.includes('fijado por el coach')))
+  assert.ok(!r.avisos.some(a => a.includes('bajada de volumen')), 'el volumen fijado anula la recuperación desde la bajada')
+  assert.ok(r.semanas.every(w => w.sesiones.every(x => x.minutos <= 100)), 'ninguna sesión pasa del tope de la media')
+}
 
 console.log('macrociclo.test OK')
