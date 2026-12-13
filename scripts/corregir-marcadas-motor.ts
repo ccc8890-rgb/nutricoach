@@ -596,6 +596,27 @@ Devuelve JSON: {"cantidades":[{"n":1,"gramos":0}]}`,
 }
 
 
+// ── Aceite de freír: se cuenta lo que absorbe la fritura, no el bote (lib/recetas/fritura.ts) ──
+async function aceiteFritura(r: Receta): Promise<Resultado> {
+  const { ajusteAceiteFritura } = await import('../lib/recetas/fritura')
+  const filas = r.receta_ingredientes.filter(i => !i.elaboracion_id && !i.es_opcional && (i.cantidad_gramos ?? 0) > 0)
+  const ajustes = ajusteAceiteFritura(filas.map(i => ({ id: i.id, nombre: `${i.nombre_libre ?? ''} ${nombreAlimento(i) ?? ''}`, gramos: Number(i.cantidad_gramos) })), r.instrucciones, r.porciones)
+  if (!ajustes.length) return { ok: true, detalle: 'sin aceite de fritura que ajustar' }
+  const resumen = ajustes.map(a => `${filas.find(f => f.id === a.id)?.nombre_libre} ${a.de}→${a.a} g`).join('; ')
+  if (!APLICA) return { ok: true, detalle: `[simulación] aceite de fritura: ${resumen}` }
+  const antes = await bloqueantes(r.id)
+  for (const a of ajustes) await db.from('receta_ingredientes').update({ cantidad_gramos: a.a }).eq('id', a.id)
+  const recalc = await recalcularMacrosReceta(db as any, r.id)
+  const peor = nuevosBloqueantes(antes, await bloqueantes(r.id))
+  if (peor.length) {
+    for (const a of ajustes) await db.from('receta_ingredientes').update({ cantidad_gramos: a.de }).eq('id', a.id)
+    await recalcularMacrosReceta(db as any, r.id)
+    return { ok: false, motivo: `bajar el aceite de fritura dejaba bloqueantes (${peor.join(', ')}); deshecho` }
+  }
+  await db.from('recetas_auditoria').insert({ receta_id: r.id, evento: 'correccion_motor', origen: 'motor_correcciones', issues: { aspecto: 'aceite_fritura', gramos_anteriores: ajustes.map(a => ({ fila: a.id, gramos: a.de })) } })
+  return { ok: true, detalle: `aceite de fritura contado como absorbido (${resumen})${recalc ? ` · ${recalc.kcal} kcal/ración` : ''}` }
+}
+
 // ── Kcal declaradas por el autor en el pie («371 cal | 51P | 12F | 15C»): sirven de control de que cantidades y enlaces cuadran ──
 /** Primera cifra de kcal/cal/calorías del texto del vídeo (80-1.500), o null. */
 export function kcalDeclaradas(texto: string | null | undefined): number | null {
@@ -638,8 +659,8 @@ const SELECT_RECETA = 'id, nombre, tipo_contenido, familia, categoria, tipo_rece
 async function mainAuto() {
   const { data, error } = await db.from('recetas').select(SELECT_RECETA)
     .eq('estado', 'en_revision').not('url_origen', 'is', null)
-    .or('notas_coach.is.null,notas_coach.not.ilike.%Motor auto%')
-    .order('created_at', { ascending: false }).limit(SOLO ? 50 : Math.max(LIMITE, 1))
+    .or(SOLO ? 'id.not.is.null' : 'notas_coach.is.null,notas_coach.not.ilike.%Motor auto%') // con --id se repasa aunque ya tenga «Motor auto»
+    .order('created_at', { ascending: false }).limit(SOLO ? 1000 : Math.max(LIMITE, 1))
   if (error) { console.error(error.message); process.exit(1) }
   const reparte = (id: string) => !PARTE || [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PARTE[1] === PARTE[0]
   const cola = ((data ?? []) as unknown as Receta[]).filter(r => (!SOLO || r.id.startsWith(SOLO)) && reparte(r.id))
@@ -649,11 +670,21 @@ async function mainAuto() {
     console.log(`\n${r.nombre}`)
     const lineas: string[] = []
     let reintentar = false
+    const conCantidad = r.receta_ingredientes.filter(i => !i.es_opcional && (i.cantidad_gramos ?? 0) > 0).length
+    if (conCantidad < 2) {
+      // Sin ingredientes no hay nada que comprobar: antes todos los pasos salían «✓» y la ficha parecía correcta
+      const motivo = `ficha ✗ casi sin ingredientes (${conCantidad}): el vídeo no traía la receta; completar a mano o descartar`
+      console.log(`  ⚠️ ${motivo}`)
+      if (APLICA) await db.from('recetas').update({ notas_coach: [r.notas_coach, `[${hoy()}] Motor auto — ${motivo}`].filter(Boolean).join('\n') }).eq('id', r.id)
+      dudas++
+      continue
+    }
     // Solo los reels tienen cantidades estimadas por el sistema; las webs traen las de su receta original y no se tocan (ni cantidades ni raciones)
     const reel = esUrlDeReel(r.url_origen)
     const pasos: [string, () => Promise<Resultado>][] = [
       ['base', () => reenlazarABase(r)],
       ['enlaces', () => corregirIngredientes(r)],
+      ['fritura', () => aceiteFritura(r)],
       ...(reel ? [['cantidades', () => estimarCantidades(r)] as [string, () => Promise<Resultado>]] : []),
       ...(reel ? [['kcal', () => contrasteKcal(r)] as [string, () => Promise<Resultado>]] : []),
       ...(reel ? [['raciones', async () => { const x = await corregirDesdeNota(r, '', ['raciones_kcal']); return !x.ok && x.motivo.includes('no ven nada que cambiar') ? { ok: true, detalle: 'raciones plausibles' } as Resultado : x }] as [string, () => Promise<Resultado>]] : []),
