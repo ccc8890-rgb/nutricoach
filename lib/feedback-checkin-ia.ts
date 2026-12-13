@@ -1,8 +1,7 @@
 // lib/feedback-checkin-ia.ts
-// Gemini 2.5 Flash: feedback post-checkin — tarea diaria simple
-// Baratísimo ($0.075/M tokens), rápido, calidad suficiente para mensajes cortos
+// Feedback post-checkin: mensaje corto. Va por el enrutador (DeepSeek); antes Gemini, que quedó sin cuota y devolvía null sin avisar.
 
-const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash'
+import { llamarIA } from '@/lib/ia/enrutador'
 
 interface DatosCheckin {
     nombre: string
@@ -14,9 +13,6 @@ interface DatosCheckin {
 }
 
 export async function generarFeedbackCheckinIA(datos: DatosCheckin): Promise<string | null> {
-    const apiKey = process.env.GEMINI_API_KEY
-    if (!apiKey) return null
-
     const partes = []
     if (datos.peso != null) partes.push(`peso: ${datos.peso} kg`)
     if (datos.adherencia != null) partes.push(`adherencia al plan: ${datos.adherencia}/10`)
@@ -31,26 +27,8 @@ Datos del check-in: ${partes.join(', ')}.
 Escribe el feedback breve y personalizado.`
 
     try {
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 9000)
-
-        const res = await fetch(
-            `${GEMINI_API}:generateContent?key=${apiKey}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: { temperature: 0.7, maxOutputTokens: 150 },
-                }),
-                signal: controller.signal,
-            }
-        )
-        clearTimeout(timeout)
-
-        if (!res.ok) return null
-        const json = await res.json()
-        return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null
+        const r = await llamarIA('texto_barato', { sistema: 'Eres un coach nutricional. Responde solo con el texto del feedback.', usuario: prompt, presupuestoMs: 25_000, maxTokens: 300 })
+        return r.texto.trim() || null
     } catch {
         return null
     }

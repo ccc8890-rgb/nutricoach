@@ -6,7 +6,7 @@
 // Se ejecuta lunes (modo semanal).
 // ================================================================
 
-import { llamarGemini, guardarTareaAgente } from './executor'
+import { llamarIALigera, guardarTareaAgente } from './executor'
 import { obtenerPatronesRelevantes } from './aprendizaje-colectivo'
 import { createServiceSupabase } from '@/lib/supabase-server'
 
@@ -200,7 +200,7 @@ Analiza y genera propuesta para el coach en JSON:
 
   let raw: string
   try {
-    raw = await llamarGemini(prompt, 0.35)
+    raw = await llamarIALigera(prompt)
   } catch {
     return
   }

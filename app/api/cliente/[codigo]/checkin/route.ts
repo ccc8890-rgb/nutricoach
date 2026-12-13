@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createServiceSupabase } from '@/lib/supabase-server'
 import { evaluarCheckin } from '@/lib/periodizacion/arbol-decision'
 import { calcularAjusteCaloricoSemanal } from '@/lib/periodizacion/motor-macros'
@@ -99,11 +99,11 @@ export async function POST(
             }).catch(err => console.error('Error en evaluación periodización:', err))
         }
 
-        // Generar feedback IA en background (fire-and-forget total — no bloquea la respuesta)
+        // Feedback IA tras responder: `after` mantiene viva la función en Vercel (una promesa suelta se congelaba al responder)
         if (data?.id && plan.cliente_id) {
             const checkinId = data.id
             const clienteId = plan.cliente_id
-                ; (async () => {
+            after(async () => {
                     try {
                         const db = createServiceSupabase()
                         const { data: clienteInfo } = await db
@@ -130,7 +130,7 @@ export async function POST(
                     } catch {
                         // Silencioso — nunca bloquea la respuesta HTTP
                     }
-                })()
+                })
         }
 
         return NextResponse.json({ success: true, checkin: data })

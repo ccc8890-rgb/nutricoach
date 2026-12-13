@@ -15,7 +15,7 @@
  */
 
 import { createServiceSupabase } from '@/lib/supabase-server'
-import { llamarGemini } from './executor'
+import { llamarIALigera } from './executor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ─── TIPOS ─────────────────────────────────────────────────────────────
@@ -272,7 +272,7 @@ Responde SOLO JSON con estos campos (omite los que no puedas inferir con segurid
   "insights_adicionales": "observación no obvia más relevante o null"
 }`
 
-  const resultado = await llamarGemini(prompt, 0.2)
+  const resultado = await llamarIALigera(prompt)
   try {
     return JSON.parse(resultado) as Partial<PerfilCliente>
   } catch {

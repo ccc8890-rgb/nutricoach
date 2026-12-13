@@ -4,7 +4,7 @@
 // Se ejecuta diariamente. Solo genera tarea si riesgo > umbral.
 // ================================================================
 
-import { llamarGemini, cargarContextoCliente, guardarTareaAgente } from './executor'
+import { llamarIALigera, cargarContextoCliente, guardarTareaAgente } from './executor'
 import { createServiceSupabase } from '@/lib/supabase-server'
 import type { ContextoCliente, ResultadoAgente } from './types'
 
@@ -58,7 +58,7 @@ export async function ejecutarAgenteRiesgo(clienteId: string): Promise<void> {
 
   // Gemini Flash: tarea diaria simple, barato y suficientemente preciso
   const userPrompt = `${SYSTEM_PROMPT}\n\n${construirPrompt(ctx, riesgo)}`
-  const raw = await llamarGemini(userPrompt, 0.4)
+  const raw = await llamarIALigera(userPrompt)
 
   let parsed: Record<string, unknown>
   try {

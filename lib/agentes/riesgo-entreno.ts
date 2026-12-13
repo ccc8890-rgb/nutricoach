@@ -4,7 +4,7 @@
 // Se ejecuta diariamente. Solo actúa si hay plan activo + inactividad.
 // ================================================================
 
-import { llamarGemini, guardarTareaAgente } from './executor'
+import { llamarIALigera, guardarTareaAgente } from './executor'
 import { createServiceSupabase } from '@/lib/supabase-server'
 
 const DIAS_SIN_SESION_UMBRAL = 10  // >10 días sin registrar → alerta
@@ -99,7 +99,7 @@ Responde en JSON: {"propuesta": "mensaje al cliente", "razonamiento": "por qué 
 
   let raw: string
   try {
-    raw = await llamarGemini(prompt, 0.4)
+    raw = await llamarIALigera(prompt)
   } catch {
     return
   }

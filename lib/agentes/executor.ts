@@ -2,8 +2,7 @@
 // EXECUTOR BASE — Routing inteligente de modelos IA
 //
 // Modelo por tipo de tarea:
-//   Gemini 2.5 Flash  → tareas diarias simples (riesgo, feedback)
-//                        Muy barato ($0.075/M), rápido, 1M contexto
+//   Enrutador (texto_barato) → tareas diarias simples (riesgo, feedback)
 //   DeepSeek V3       → análisis semanal estructurado (revisor, memoria)
 //                        Mejor en JSON estricto y razonamiento nutricional
 //   DeepSeek R1       → plan inicial onboarding (2-3/mes, alta calidad)
@@ -11,6 +10,7 @@
 // ================================================================
 
 import { createServiceSupabase } from '@/lib/supabase-server'
+import { llamarIA } from '@/lib/ia/enrutador'
 import { getSummaryLast7d } from '@/lib/integraciones/normalizer'
 import { reemplazarPendientesAnteriores } from './tareas-unicas'
 import type {
@@ -25,48 +25,26 @@ import type {
 
 // ── Configuración de modelos ──────────────────────────────────
 const DEEPSEEK_API = 'https://api.deepseek.com/v1/chat/completions'
-const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 export const MODELOS = {
   // Tareas diarias simples: alertas, feedback, mensajes motivación
-  FLASH: 'gemini-2.5-flash',
   // Análisis semanal estructurado: revisión macros, extracción reglas
   ANALISIS: 'deepseek-chat',
   // Plan inicial onboarding: máxima calidad, solo 2-3 veces/mes
   RAZONAMIENTO: 'deepseek-reasoner',
 } as const
 
-// ── Gemini 2.5 Flash — tareas ligeras diarias ─────────────────
-export async function llamarGemini(
-  prompt: string,
-  temperature = 0.4
-): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) throw new Error('GEMINI_API_KEY no configurada')
-
-  const res = await fetch(
-    `${GEMINI_API}/${MODELOS.FLASH}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature,
-          responseMimeType: 'application/json',
-        },
-      }),
-    }
-  )
-
-  if (!res.ok) {
-    const err = await res.text()
-    throw new Error(`Gemini error ${res.status}: ${err}`)
-  }
-
-  const data = await res.json()
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}'
+// ── Tareas ligeras diarias (riesgo, motivación, revisión semanal, gustos) ──
+// Antes iban a Gemini 2.5 Flash; desde 12-2026 pasan por el enrutador (DeepSeek → DeepSeek Pro):
+// Gemini quedó sin cuota (429) y los agentes fallaban casi a diario sin avisar.
+export async function llamarIALigera(prompt: string): Promise<string> {
+  const r = await llamarIA('texto_barato', {
+    sistema: 'Responde únicamente con un objeto JSON válido, sin texto alrededor.',
+    usuario: prompt,
+    json: true,
+    presupuestoMs: 60_000,
+  })
+  return r.texto
 }
 
 // ── DeepSeek V3 — análisis semanal estructurado ───────────────

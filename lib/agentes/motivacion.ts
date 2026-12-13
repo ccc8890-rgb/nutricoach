@@ -5,7 +5,7 @@
 // ================================================================
 
 import { createServiceSupabase } from '@/lib/supabase-server'
-import { llamarGemini, cargarContextoCliente, guardarTareaAgente } from './executor'
+import { llamarIALigera, cargarContextoCliente, guardarTareaAgente } from './executor'
 import type { TipoAgente, ResultadoAgente, FuenteCientifica } from './types'
 
 // ── Semana actual (lunes 00:00) ───────────────────────────────
@@ -77,13 +77,10 @@ Responde en JSON con los campos: propuesta (string), logros_detectados (array de
 
   const systemPrompt = `Eres el asistente de motivación de un coach de nutrición español. Generas mensajes de ánimo PERSONALES y CONCRETOS para clientes. Máximo 3 frases. Tono cálido, directo, sin clichés. Nunca uses frases genéricas como ¡Sigue así! sin contexto. Siempre menciona algo específico del progreso del cliente. Responde en JSON: {propuesta, logros_detectados, razonamiento}`
 
-  // 4. Llamar a Gemini
+  // 4. Llamar a la IA (enrutador, tareas ligeras)
   let respuestaRaw: string
   try {
-    respuestaRaw = await llamarGemini(
-      `${systemPrompt}\n\n${userPrompt}`,
-      0.4
-    )
+    respuestaRaw = await llamarIALigera(`${systemPrompt}\n\n${userPrompt}`)
   } catch {
     // Si falla la IA, no generamos nada
     return
