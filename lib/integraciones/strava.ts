@@ -81,7 +81,11 @@ export const stravaProvider: ProveedorIntegracion = {
       `${BASE}/api/v3/athlete/activities?after=${after}&per_page=30`,
       { headers: { Authorization: `Bearer ${token}` } }
     )
-    if (!res.ok) throw new Error(`Strava activities fetch failed: ${res.status}`)
+    if (!res.ok) {
+      // El cuerpo dice el motivo real (permiso, app sin aprobar, límite…); el 403 solo no basta para arreglarlo
+      const motivo = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)
+      throw new Error(`Strava activities fetch failed: ${res.status}${motivo ? ` ${motivo}` : ''}`)
+    }
     const acts: Record<string, unknown>[] = await res.json()
 
     return acts.map(a => normalizeStravaActivity(integracion.cliente_id, a))
