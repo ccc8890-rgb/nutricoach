@@ -51,6 +51,12 @@ export async function GET(request: Request) {
             const email = (cliente.profile as { nombre?: string; email?: string } | null)?.email
             const nombre = (cliente.profile as { nombre?: string; email?: string } | null)?.nombre ?? 'cliente'
 
+            // Clientes de prueba: su dominio no existe y cada rebote resta reputación al remitente en Resend
+            if (email?.endsWith('@nutricoach-test.dev')) {
+                resultados.saltados++
+                continue
+            }
+
             if (!email || !codigoPublico) {
                 resultados.saltados++
                 resultados.detalles.push(`[${cliente.id}] saltado — sin email o código público`)
