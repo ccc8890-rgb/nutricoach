@@ -66,7 +66,9 @@ export async function GET(req: NextRequest) {
   const resend = new Resend(apiKey)
   const from = `${process.env.RESEND_FROM_NAME ?? 'NutriCoach'} <${process.env.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev'}>`
   const { error } = await resend.emails.send({ from, to: destinos, subject: resumen.asunto, html: resumen.html, text: resumen.texto })
-  await registrarCron(db, 'resumen-coach', error ? 1 : 0, error ? 'Resend rechazó el envío' : resumen.asunto)
+  // El motivo de Resend (p. ej. dominio sin verificar, límite) queda en «Estado del sistema»: sin él, un fallo no se puede diagnosticar.
+  const motivo = error ? `Resend rechazó el envío: ${(error.name ?? '').slice(0, 40)} ${(error.message ?? '').replace(/re_[A-Za-z0-9_]+/g, '***').slice(0, 160)}`.trim() : resumen.asunto
+  await registrarCron(db, 'resumen-coach', error ? 1 : 0, motivo)
   if (error) {
     console.error('[resumen-coach] Resend', error.message)
     return NextResponse.json({ enviado: false }, { status: 502 })
