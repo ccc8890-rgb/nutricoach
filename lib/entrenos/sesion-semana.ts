@@ -11,6 +11,15 @@ export interface EjercicioCrudo {
   ejercicio?: { nombre?: string | null; tipo?: string | null } | null
 }
 
+/** Día de la semana tipo (0 = lunes) que identifica la sesión en el macrociclo: el de la plantilla; si no viene, el de la fecha. */
+export function diaDeSesion(diaSemana: string | null | undefined, fecha: string): number {
+  const t = (diaSemana ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const i = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].indexOf(t)
+  if (i >= 0) return i
+  const d = new Date(`${fecha}T12:00:00Z`).getUTCDay()
+  return (d + 6) % 7
+}
+
 export function semanaDeFecha(plan: PlanConProgresion, fecha: string) {
   const n = semanaDelBloque(plan, fecha)
   const prog = esProg(plan.progresion) ? plan.progresion : null
@@ -19,16 +28,16 @@ export function semanaDeFecha(plan: PlanConProgresion, fecha: string) {
 }
 
 /** Pasos de una sesión de carrera en la semana de esa fecha (la base si el plan no tiene progresión). */
-export function pasosParaFecha(plan: PlanConProgresion, sesion: { nombre: string; pasos: unknown }, fecha: string): unknown {
+export function pasosParaFecha(plan: PlanConProgresion, sesion: { nombre: string; pasos: unknown; dia_semana?: string | null }, fecha: string): unknown {
   const { n, prog } = semanaDeFecha(plan, fecha)
-  return (prog && n ? pasosDeLaSemana(sesion.pasos, sesion.nombre, prog, n) : null) ?? sesion.pasos
+  return (prog && n ? pasosDeLaSemana(sesion.pasos, sesion.nombre, prog, n, diaDeSesion(sesion.dia_semana, fecha)) : null) ?? sesion.pasos
 }
 
 /** Ejercicios de una sesión en la semana de esa fecha; mantiene el resto de campos y añade `objetivo_open` y `cambio_semana`. */
-export function ejerciciosParaFecha<E extends EjercicioCrudo>(plan: PlanConProgresion, ejercicios: E[], fecha: string, nombreSesion = ''): (E & { objetivo_open: string | null; cambio_semana: boolean })[] {
+export function ejerciciosParaFecha<E extends EjercicioCrudo>(plan: PlanConProgresion, ejercicios: E[], fecha: string, nombreSesion = '', diaSemana?: string | null): (E & { objetivo_open: string | null; cambio_semana: boolean })[] {
   const { n, prog, descarga } = semanaDeFecha(plan, fecha)
   const salida = ejercicios.map(e => {
-    const carrera = ejercicioDeCarreraDeLaSemana({ nombre: e.ejercicio?.nombre ?? '', bloque: e.bloque, series: e.series, repeticiones: e.repeticiones }, nombreSesion, prog, n)
+    const carrera = ejercicioDeCarreraDeLaSemana({ nombre: e.ejercicio?.nombre ?? '', bloque: e.bloque, series: e.series, repeticiones: e.repeticiones }, nombreSesion, prog, n, diaDeSesion(diaSemana, fecha))
     // En una sesión de carrera manda SIEMPRE el reparto de los pasos (macrociclo): la regla general de fuerza no debe tocar sus series ni sus minutos, salvo la pliometría.
     if (tipoCarreraDeNombre(nombreSesion) && e.bloque !== 'pliometria') return { ...e, series: carrera.series, repeticiones: carrera.repeticiones, objetivo_open: null, cambio_semana: carrera.series !== e.series || carrera.repeticiones !== e.repeticiones }
     if (carrera.series !== e.series || carrera.repeticiones !== e.repeticiones) return { ...e, series: carrera.series, repeticiones: carrera.repeticiones, objetivo_open: null, cambio_semana: true }

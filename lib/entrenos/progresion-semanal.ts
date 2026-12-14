@@ -8,7 +8,7 @@
 import { lunesDe, diferenciaDias } from './calendario-ajustes'
 import { validarPasos, type Paso, type PasoRepetir, type PasoSimple } from './pasos'
 
-export interface SesionSemanaProg { tipo: string; minutos: number }
+export interface SesionSemanaProg { tipo: string; minutos: number; /** 0 = lunes; distingue varias sesiones del mismo tipo */ dia?: number }
 export interface SemanaProg { n: number; descarga: boolean; sesiones: SesionSemanaProg[] }
 export interface ProgresionPlan { version: 1; semanas: SemanaProg[] }
 
@@ -30,9 +30,9 @@ export function semanaDelBloque(plan: { created_at: string; duracion_semanas: nu
   return n >= 1 && n <= plan.duracion_semanas ? n : null
 }
 
-export function progresionDeMacro(semanas: { n: number; descarga: boolean; sesiones: { tipo: string; minutos: number }[] }[] | undefined | null, duracion: number | null): ProgresionPlan | null {
+export function progresionDeMacro(semanas: { n: number; descarga: boolean; sesiones: { tipo: string; minutos: number; dia?: number }[] }[] | undefined | null, duracion: number | null): ProgresionPlan | null {
   if (!semanas?.length || !duracion) return null
-  const s = semanas.slice(0, duracion).map(x => ({ n: x.n, descarga: !!x.descarga, sesiones: x.sesiones.map(y => ({ tipo: y.tipo, minutos: y.minutos })) }))
+  const s = semanas.slice(0, duracion).map(x => ({ n: x.n, descarga: !!x.descarga, sesiones: x.sesiones.map(y => (typeof y.dia === 'number' ? { tipo: y.tipo, minutos: y.minutos, dia: y.dia } : { tipo: y.tipo, minutos: y.minutos })) }))
   return s.length ? { version: 1, semanas: s } : null
 }
 
@@ -97,19 +97,31 @@ function cargaTrasEscalones(nombre: string, kg: number, k: number): number {
 }
 
 // ───────────────────────── Carrera (pasos) ─────────────────────────
-function minutosDe(prog: ProgresionPlan, n: number, tipo: string): number | null {
+function minutosDe(prog: ProgresionPlan, n: number, tipo: string, dia?: number | null): number | null {
   const sem = prog.semanas.find(s => s.n === n)
+  // Si el macrociclo sabe qué toca ese día, manda el día (la semana de descarga puede cambiar el tipo: rodaje → tempo).
+  if (dia != null && dia >= 0) {
+    const delDia = sem?.sesiones.filter(s => s.dia === dia) ?? []
+    const mismoTipo = delDia.filter(s => s.tipo === tipo)
+    if (mismoTipo.length === 1) return mismoTipo[0].minutos
+    if (delDia.length === 1) return delDia[0].minutos
+  }
   const m = sem?.sesiones.filter(s => s.tipo === tipo)
-  return m && m.length === 1 ? m[0].minutos : null
+  if (!m?.length) return null
+  if (m.length === 1) return m[0].minutos
+  // Varias del mismo tipo (p. ej. 3 rodajes): solo se sabe cuál es por el día.
+  if (dia == null || dia < 0) return null
+  const delDia = m.filter(s => s.dia === dia)
+  return delDia.length === 1 ? delDia[0].minutos : null
 }
 
-export function pasosDeLaSemana(pasosBase: unknown, nombreSesion: string, prog: ProgresionPlan | null, n: number | null): Paso[] | null {
+export function pasosDeLaSemana(pasosBase: unknown, nombreSesion: string, prog: ProgresionPlan | null, n: number | null, dia?: number | null): Paso[] | null {
   const v = validarPasos(pasosBase)
   if (!v.ok) return null
   const base = v.pasos
   const tipo = tipoCarreraDeNombre(nombreSesion)
   if (!prog || !n || !tipo || n === 1) return base
-  const m1 = minutosDe(prog, 1, tipo); const mn = minutosDe(prog, n, tipo)
+  const m1 = minutosDe(prog, 1, tipo, dia); const mn = minutosDe(prog, n, tipo, dia)
   if (!m1 || !mn || m1 === mn) return base
 
   let pasos: Paso[]
@@ -134,18 +146,18 @@ export function pasosDeLaSemana(pasosBase: unknown, nombreSesion: string, prog: 
 
 /** Nombre sin cifras de duración o repeticiones (que cambian de una semana a otra): «Tirada larga Z2 · 60 min» → «Tirada larga Z2». */
 export function nombreSinCifras(nombre: string): string {
-  return nombre.replace(/\s*[·\-–]\s*\d+\s*min\b/gi, '').replace(/\s*[·\-–]\s*\d+\s*[×x]\s*\d+\s*m\b/gi, '').replace(/\s+\d+\s*[×x]\s*\d+\s*m\s+a\s+/gi, ' a ').replace(/\s+a ritmo de intervalos/gi, '').replace(/\+\s*([a-záéíóúñ])/g, (_, c: string) => `+ ${c.toUpperCase()}`).replace(/\s{2,}/g, ' ').trim()
+  return nombre.replace(/\s*[·\-–]\s*\d+\s*min\b/gi, '').replace(/\s+\d+\s*(?:'|’|min\b)(?=\s|$)/g, '').replace(/\s*[·\-–]\s*\d+\s*[×x]\s*\d+\s*m\b/gi, '').replace(/\s+\d+\s*[×x]\s*\d+\s*m\s+a\s+/gi, ' a ').replace(/\s+a ritmo de intervalos/gi, '').replace(/\+\s*([a-záéíóúñ])/g, (_, c: string) => `+ ${c.toUpperCase()}`).replace(/\s{2,}/g, ' ').trim()
 }
 
 /**
  * Ejercicios de una sesión de carrera en la semana n: la carrera continua suma o resta los minutos que cambia la sesión según el macrociclo
  * (así la lista coincide con los pasos del reloj) y las series de pista siguen el mismo reparto que los pasos.
  */
-export function ejercicioDeCarreraDeLaSemana(e: { nombre: string; bloque?: string | null; series: number | null; repeticiones: string | null }, nombreSesion: string, prog: ProgresionPlan | null, n: number | null): { series: number | null; repeticiones: string | null } {
+export function ejercicioDeCarreraDeLaSemana(e: { nombre: string; bloque?: string | null; series: number | null; repeticiones: string | null }, nombreSesion: string, prog: ProgresionPlan | null, n: number | null, dia?: number | null): { series: number | null; repeticiones: string | null } {
   const base = { series: e.series, repeticiones: e.repeticiones }
   const tipo = tipoCarreraDeNombre(nombreSesion)
   if (!prog || !n || n === 1 || !tipo || e.bloque !== 'principal') return base
-  const m1 = minutosDe(prog, 1, tipo); const mn = minutosDe(prog, n, tipo)
+  const m1 = minutosDe(prog, 1, tipo, dia); const mn = minutosDe(prog, n, tipo, dia)
   if (!m1 || !mn || m1 === mn) return base
   const min = (e.repeticiones ?? '').match(/^\s*(\d+)\s*min\s*$/i)
   if (min && (e.series ?? 1) <= 1) return { series: e.series, repeticiones: `${Math.max(10, Number(min[1]) + (mn - m1))}min` }

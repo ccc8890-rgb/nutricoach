@@ -7,7 +7,7 @@ import { ejerciciosParaFecha, pasosParaFecha, semanaDeFecha, type EjercicioCrudo
 import { lunesDe, sumarDias } from './calendario-ajustes'
 import { tipoCarreraDeNombre } from './progresion-semanal'
 
-export interface SesionCoherencia { nombre: string; pasos: unknown; ejercicios: (EjercicioCrudo & { orden?: number | null })[] }
+export interface SesionCoherencia { nombre: string; pasos: unknown; dia_semana?: string | null; ejercicios: (EjercicioCrudo & { orden?: number | null })[] }
 
 const minutosDeEjercicios = (ej: { series: number | null; repeticiones: string | null; bloque?: string | null }[]) =>
   ej.reduce((a, e) => {
@@ -20,8 +20,8 @@ export function comprobarCoherenciaSesion(plan: PlanConProgresion, s: SesionCohe
   const p: string[] = []
   const etiqueta = `«${s.nombre}» (${fecha}, semana ${semanaDeFecha(plan, fecha).n ?? '?'})`
   const ordenados = [...s.ejercicios].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
-  const lista = ejerciciosParaFecha(plan, ordenados, fecha, s.nombre)
-  const pasos = validarPasos(pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos }, fecha))
+  const lista = ejerciciosParaFecha(plan, ordenados, fecha, s.nombre, s.dia_semana)
+  const pasos = validarPasos(pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos, dia_semana: s.dia_semana }, fecha))
   const tipo = tipoCarreraDeNombre(s.nombre)
 
   if (pasos.ok && tipo) {
@@ -60,7 +60,7 @@ export function comprobarCoherenciaPlan(plan: PlanConProgresion, sesiones: Sesio
     let min = 0
     for (const s of sesiones) {
       out.push(...comprobarCoherenciaSesion(plan, s, fecha))
-      const v = validarPasos(pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos }, fecha))
+      const v = validarPasos(pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos, dia_semana: s.dia_semana }, fecha))
       if (v.ok) min += (resumenSesion(v.pasos, null).duracion_s ?? 0) / 60
     }
     volumen.push(Math.round(min))

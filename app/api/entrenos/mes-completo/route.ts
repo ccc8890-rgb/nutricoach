@@ -172,7 +172,7 @@ export async function GET(request: NextRequest) {
       nombre: x.nombre,
       tipo_sesion: clasificarTipoSesion(tiposPorSesion[x.id] ?? []),
       ejercicios_count: ejCountBySesion[x.id] ?? 0,
-      km: kmDeSesion(pasosParaFecha(planEntreno, { nombre: x.nombre, pasos: (x as { pasos?: unknown }).pasos }, fecha), ritmosAtleta),
+      km: kmDeSesion(pasosParaFecha(planEntreno, { nombre: x.nombre, pasos: (x as { pasos?: unknown }).pasos, dia_semana: (x as { dia_semana?: string | null }).dia_semana }, fecha), ritmosAtleta),
       completada: sesionesCompletadasPorFecha.get(fecha)?.has(x.id) ?? false,
     })
 

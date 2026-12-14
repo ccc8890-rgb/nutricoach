@@ -7,7 +7,7 @@ import { leerUmbrales } from '@/lib/rendimiento/garmin-entrenos'
 import { finHorizonteEnvio, huellaPasos, planearEnvioGarmin } from '@/lib/entrenos/garmin-auto'
 import { ocurrenciasDelDia, sumarDias, type Ajuste } from '@/lib/entrenos/calendario-ajustes'
 import { plantillaActivaEn } from '@/lib/entrenos/ventana-plan'
-import { semanaDeFecha } from '@/lib/entrenos/sesion-semana'
+import { diaDeSesion, semanaDeFecha } from '@/lib/entrenos/sesion-semana'
 import { pasosDeLaSemana } from '@/lib/entrenos/progresion-semanal'
 import { comprobarCoherenciaPlan } from '@/lib/entrenos/coherencia-plan'
 
@@ -56,7 +56,7 @@ export async function sincronizarGarminCliente(db: SupabaseClient, clienteId: st
     const { data: ejs } = await db.from('sesion_ejercicios').select('sesion_id, orden, bloque, series, repeticiones, peso_sugerido, encadenado, ejercicio:ejercicios(nombre, tipo)').in('sesion_id', delPlan.map(x => x.id))
     const porSesion = new Map<string, unknown[]>()
     for (const e of ejs ?? []) porSesion.set(e.sesion_id as string, [...(porSesion.get(e.sesion_id as string) ?? []), e])
-    const problemas = comprobarCoherenciaPlan(plan as never, delPlan.map(x => ({ nombre: x.nombre, pasos: x.pasos, ejercicios: (porSesion.get(x.id) ?? []) as never })))
+    const problemas = comprobarCoherenciaPlan(plan as never, delPlan.map(x => ({ nombre: x.nombre, pasos: x.pasos, dia_semana: x.dia_semana, ejercicios: (porSesion.get(x.id) ?? []) as never })))
     for (const m of problemas.slice(0, 3)) resumen.errores.push(`coherencia: ${m}`)
   }
 
@@ -90,7 +90,7 @@ export async function sincronizarGarminCliente(db: SupabaseClient, clienteId: st
     const trabajos: { modo: 'recrear' | 'anadir' | 'borrar'; fechas: string[]; variante?: { n: number; pasos: unknown } }[] = []
     if (s.garmin_workout_id) trabajos.push({ modo: 'borrar', fechas: [] })
     for (const [n, fechas] of porSemana) {
-      const pasosN = pasosDeLaSemana(s.pasos, s.nombre, prog, n)
+      const pasosN = pasosDeLaSemana(s.pasos, s.nombre, prog, n, diaDeSesion(s.dia_semana, fechas[0]))
       if (!pasosN) continue
       const v = variantes[String(n)]
       const d = planearEnvioGarmin({ garmin_workout_id: v?.workout_id ?? null, garmin_programado_fecha: null, garmin_fechas: v?.fechas ?? [], garmin_pasos_hash: forzar ? null : v?.hash ?? null }, huellaPasos(pasosN, vdot, techoFcE, s.nombre, s.superficie), fechas, hoy)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { canonicoCarrera, nombreCatalogoPorDistancia, midePorDistanciaOTiempo, tipoPreferidoDeSesion } from '../lib/entrenos/guardar-plan'
+import { canonicoCarrera, nombreCatalogoPorDistancia, midePorDistanciaOTiempo, tipoPreferidoDeSesion, nombreIANormalizado, palabrasClave } from '../lib/entrenos/guardar-plan'
 
 // «Carrera continua» con series de distancia son intervalos
 assert.equal(nombreCatalogoPorDistancia('Carrera continua', 4, '400m'), 'Series Run 400m')
@@ -25,5 +25,18 @@ assert.equal(canonicoCarrera('Trote suave de calentamiento'), 'trote de calentam
 assert.equal(canonicoCarrera('Trote muy suave final'), 'vuelta a la calma')
 assert.equal(canonicoCarrera('Vuelta a la calma'), 'vuelta a la calma')
 assert.equal(canonicoCarrera('Carrera continua'), null)
-assert.equal(canonicoCarrera('Rodaje continuo Z2'), null)
+// Rodajes (fácil, regenerativo, de recuperación) = «Carrera continua»; «recuperación» no es vuelta a la calma (plan de Carlos 14-12-2026)
+assert.equal(canonicoCarrera('Rodaje continuo Z2'), 'carrera continua')
+assert.equal(canonicoCarrera('Rodaje fácil'), 'carrera continua')
+assert.equal(canonicoCarrera('Rodaje fácil de recuperación activa'), 'carrera continua')
+assert.equal(canonicoCarrera('Rodaje suave final'), 'vuelta a la calma')
+// Nombres de la IA que el catálogo llama de otra forma
+assert.equal(nombreIANormalizado('Elevación de talones en máquina (gemelo)'), 'gemelos de pie en maquina')
+assert.equal(nombreIANormalizado('Elevación de talones sentado (sóleo)'), 'gemelos sentado')
+assert.equal(nombreIANormalizado('Zancada búlgara con mancuernas'), 'sentadilla bulgara con mancuernas')
+assert.equal(nombreIANormalizado('Farmers Carry'), "farmer's carry")
+assert.equal(nombreIANormalizado('Press banca'), 'press banca')
+// El material (banda, máquina, mancuernas…) no basta para emparejar: «Rotaciones externas con banda» no es «Muscle-Up asistido con banda»
+assert.deepEqual(palabrasClave('rotaciones externas con banda'), ['rotaciones', 'externas'])
+assert.deepEqual(palabrasClave('gemelos de pie en maquina'), ['gemelos'])
 console.log('guardar-plan-vinculos OK')

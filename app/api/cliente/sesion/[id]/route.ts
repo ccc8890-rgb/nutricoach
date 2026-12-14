@@ -81,8 +81,8 @@ export async function GET(
   const fechaParam = searchParams.get('fecha')
   const fecha = fechaParam && /^\d{4}-\d{2}-\d{2}$/.test(fechaParam) ? fechaParam : hoyMadrid()
   const semana = semanaDeFecha(plan, fecha)
-  const ejerciciosSemana = ejerciciosParaFecha(plan, (ejercicios ?? []) as unknown as Parameters<typeof ejerciciosParaFecha>[1], fecha, sesion.nombre)
-  const pasosSemana = pasosParaFecha(plan, { nombre: sesion.nombre, pasos: sesion.pasos }, fecha)
+  const ejerciciosSemana = ejerciciosParaFecha(plan, (ejercicios ?? []) as unknown as Parameters<typeof ejerciciosParaFecha>[1], fecha, sesion.nombre, sesion.dia_semana)
+  const pasosSemana = pasosParaFecha(plan, { nombre: sesion.nombre, pasos: sesion.pasos, dia_semana: sesion.dia_semana }, fecha)
 
   return NextResponse.json({
     sesion: {

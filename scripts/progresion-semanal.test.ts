@@ -83,3 +83,26 @@ assert.equal(ejercicioDeCarreraDeLaSemana(cc, 'Tirada larga Z2', prog, 4).repeti
 assert.equal(ejercicioDeCarreraDeLaSemana({ nombre: 'Series a ritmo de intervalos', bloque: 'principal', series: 5, repeticiones: '400m' }, 'Series a ritmo de intervalos + pliometría', prog, 2).series, 6)
 assert.equal(ejercicioDeCarreraDeLaSemana(cc, 'Híbrida Pierna', prog, 3).repeticiones, '45min')
 console.log('progresion-semanal (carrera) OK')
+
+// Varias sesiones del mismo tipo (3 rodajes): se distinguen por el día (0 = lunes). Fila 29 de errores del motor.
+const prog3 = progresionDeMacro([
+  { n: 1, descarga: false, sesiones: [{ dia: 1, tipo: 'rodaje', minutos: 45 }, { dia: 3, tipo: 'rodaje', minutos: 40 }, { dia: 4, tipo: 'rodaje', minutos: 40 }, { dia: 5, tipo: 'tirada', minutos: 65 }] },
+  { n: 2, descarga: false, sesiones: [{ dia: 1, tipo: 'rodaje', minutos: 45 }, { dia: 3, tipo: 'rodaje', minutos: 45 }, { dia: 4, tipo: 'rodaje', minutos: 40 }, { dia: 5, tipo: 'tirada', minutos: 70 }] },
+  { n: 3, descarga: false, sesiones: [{ dia: 1, tipo: 'rodaje', minutos: 50 }, { dia: 3, tipo: 'rodaje', minutos: 45 }, { dia: 4, tipo: 'rodaje', minutos: 45 }, { dia: 5, tipo: 'tirada', minutos: 70 }] },
+], 3)!
+const rodaje40 = [{ tipo: 'trabajo', duracion: { unidad: 'segundos', valor: 2400 }, objetivo: E }]
+const minsDia = (n: number, dia: number) => Math.round(resumenSesion(pasosDeLaSemana(rodaje40, "Rodaje aeróbico 40'", prog3, n, dia)!, null).duracion_s / 60)
+assert.equal(minsDia(2, 3), 45); assert.equal(minsDia(3, 3), 45); assert.equal(minsDia(2, 4), 40); assert.equal(minsDia(3, 4), 45)
+const cc40 = { nombre: 'Carrera continua', bloque: 'principal', series: 1, repeticiones: '40min' }
+assert.equal(ejercicioDeCarreraDeLaSemana(cc40, "Rodaje aeróbico 40'", prog3, 3, 4).repeticiones, '45min')
+// Sin día no se adivina: se queda la base
+assert.equal(ejercicioDeCarreraDeLaSemana(cc40, "Rodaje aeróbico 40'", prog3, 3).repeticiones, '40min')
+// Los minutos del nombre no deben quedarse al cambiar la semana
+assert.equal(nombreSinCifras("Rodaje aeróbico 40' con progresión técnica"), 'Rodaje aeróbico con progresión técnica')
+// Descarga: el martes pasa de rodaje 45 a tempo 35; la sesión del martes (rodaje) sigue el minutaje de su día
+const prog4 = progresionDeMacro([
+  { n: 1, descarga: false, sesiones: [{ dia: 1, tipo: 'rodaje', minutos: 45 }, { dia: 3, tipo: 'rodaje', minutos: 40 }] },
+  { n: 2, descarga: true, sesiones: [{ dia: 1, tipo: 'tempo', minutos: 35 }, { dia: 3, tipo: 'rodaje', minutos: 30 }] },
+], 2)!
+assert.equal(ejercicioDeCarreraDeLaSemana({ ...cc40, repeticiones: '45min' }, 'Rodaje aeróbico', prog4, 2, 1).repeticiones, '35min')
+console.log('varios del mismo tipo OK')

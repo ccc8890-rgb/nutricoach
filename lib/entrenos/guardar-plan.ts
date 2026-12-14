@@ -39,14 +39,31 @@ const SINONIMOS: Record<string, string> = {
 /** En una sesión de carrera, «trote suave de activación» es el «Trote de calentamiento» del catálogo y «trote final» la «Vuelta a la calma» (si no, «suave» empataba con Pilates suave). */
 export function canonicoCarrera(nombre: string): string | null {
   const n = sinAcentos(nombre.toLowerCase().trim())
-  if (/^(vuelta a la calma|enfriamiento)/.test(n) || /^(trote|carrera|rodaje)\b.*\b(final|calma|enfriamiento|recuperacion)\b/.test(n)) return 'vuelta a la calma'
+  if (/^(vuelta a la calma|enfriamiento)/.test(n) || /^(trote|carrera|rodaje)\b.*\b(final|calma|enfriamiento)\b/.test(n)) return 'vuelta a la calma'
   if (/^(trote|carrera|rodaje)\b.*\b(calentamiento|activacion|inicial)\b/.test(n)) return 'trote de calentamiento'
+  // Un rodaje (fácil, regenerativo, de recuperación, continuo) es la «Carrera continua» del catálogo: «recuperación» aquí no es vuelta a la calma.
+  if (/^rodaje\b/.test(n)) return 'carrera continua'
   return null
+}
+
+/** Nombres de la IA que el catálogo llama de otra forma (elevación de talones = gemelos…). Sin regla, el nombre en minúsculas tal cual. */
+export function nombreIANormalizado(nombre: string): string {
+  const n = sinAcentos(nombre.toLowerCase().trim())
+  if (/elevaci[o]n(es)? de talones/.test(n)) return /sentad|soleo/.test(n) ? 'gemelos sentado' : /maquina/.test(n) ? 'gemelos de pie en maquina' : 'gemelos de pie'
+  if (/zancadas? bulgaras?/.test(n)) return n.replace(/zancadas? bulgaras?/, 'sentadilla bulgara')
+  if (/^farmers? carry$/.test(n)) return "farmer's carry"
+  return nombre.toLowerCase().trim()
+}
+
+/** Material y adjetivos que no identifican un ejercicio: compartir solo «banda» o «máquina» no es un emparejamiento. */
+const MATERIAL = new Set(['banda', 'bandas', 'mancuerna', 'mancuernas', 'barra', 'maquina', 'polea', 'cable', 'kettlebell', 'disco', 'suave', 'ligero', 'ligera'])
+export function palabrasClave(normalizado: string): string[] {
+  return normalizado.split(/\s+/).filter(p => p.length > 3 && !STOP_WORDS.has(p) && !MATERIAL.has(sinAcentos(p)))
 }
 
 export async function matchEjercicio(sb: SupabaseClient, nombre: string, tipoPreferido?: TipoPreferido): Promise<string | null> {
   const canonico = tipoPreferido === 'cardio' ? canonicoCarrera(nombre) : null
-  const normalizado = canonico ?? SINONIMOS[sinAcentos(nombre.toLowerCase().trim())] ?? nombre.toLowerCase().trim()
+  const normalizado = canonico ?? SINONIMOS[sinAcentos(nombre.toLowerCase().trim())] ?? nombreIANormalizado(nombre)
   // En sesiones de carrera, «rodaje/tirada continuo Z2» es la «Carrera continua» del catálogo (no comparten ninguna palabra útil).
   if (tipoPreferido === 'cardio' && /^(rodaje|tirada)\b/.test(normalizado) && /continu[oa]/.test(normalizado)) {
     const idContinua = await matchEjercicio(sb, 'carrera continua', tipoPreferido)
@@ -87,7 +104,9 @@ export async function matchEjercicio(sb: SupabaseClient, nombre: string, tipoPre
     const { data } = await sb.from('ejercicios').select('id, nombre, tipo').ilike('nombre', `%${palabra}%`).limit(40)
     for (const c of data ?? []) pool.set(c.id, c)
   }
-  const aptos = [...pool.values()].filter(c => !tipoPreferido || esBueno(c))
+  // Debe compartir al menos una palabra que identifique el ejercicio (no solo el material).
+  const clave = palabrasClave(normalizado).map(p => sinAcentos(p))
+  const aptos = [...pool.values()].filter(c => (!tipoPreferido || esBueno(c)) && clave.some(p => sinAcentos(c.nombre.toLowerCase()).includes(p)))
   if (aptos.length === 0) return null
   const puntos = (c: Cand) => palabras.filter(p => sinAcentos(c.nombre.toLowerCase()).includes(sinAcentos(p))).length
   aptos.sort((x, y) => puntos(y) - puntos(x) || x.nombre.length - y.nombre.length)

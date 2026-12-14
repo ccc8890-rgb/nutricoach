@@ -54,10 +54,10 @@ export async function aplicarPlanEntrenoIA(db: SupabaseClient, tarea: AgenteTare
       await db.from('planes_entrenamiento').update({ progresion }).eq('id', g.planId)
       // Regla: lista, pasos y rondas de todas las semanas deben coincidir; si no, se deja constancia en el resultado de la aplicación.
       try {
-        const { data: ses } = await db.from('sesiones_entrenamiento').select('id, nombre, pasos').eq('plan_id', g.planId)
+        const { data: ses } = await db.from('sesiones_entrenamiento').select('id, nombre, dia_semana, pasos').eq('plan_id', g.planId)
         const { data: ejs } = await db.from('sesion_ejercicios').select('sesion_id, orden, bloque, series, repeticiones, peso_sugerido, encadenado, ejercicio:ejercicios(nombre, tipo)').in('sesion_id', (ses ?? []).map(x => x.id))
         const plan = { created_at: new Date().toISOString(), duracion_semanas: p.duracion_semanas, progresion }
-        const problemas = comprobarCoherenciaPlan(plan as never, (ses ?? []).map(x => ({ nombre: x.nombre, pasos: x.pasos, ejercicios: (ejs ?? []).filter(e => e.sesion_id === x.id) as never })))
+        const problemas = comprobarCoherenciaPlan(plan as never, (ses ?? []).map(x => ({ nombre: x.nombre, pasos: x.pasos, dia_semana: x.dia_semana, ejercicios: (ejs ?? []).filter(e => e.sesion_id === x.id) as never })))
         if (problemas.length) avisoCoherencia = ` · ⚠ ${problemas.length} desajuste(s) entre lista, pasos y rondas: ${problemas[0]}`
       } catch { /* la comprobación no debe impedir crear el plan */ }
     }

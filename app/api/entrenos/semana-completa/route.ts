@@ -124,7 +124,7 @@ export async function GET(request: NextRequest) {
       registros_count: registrosPorSesion[s.id] ?? 0,
       completada: (registrosPorSesion[s.id] ?? 0) > 0,
       esHoy: fecha === today,
-      km: kmDeSesion(pasosParaFecha(planEntreno, { nombre: s.nombre, pasos: (s as { pasos?: unknown }).pasos }, fecha), ritmosAtleta),
+      km: kmDeSesion(pasosParaFecha(planEntreno, { nombre: s.nombre, pasos: (s as { pasos?: unknown }).pasos, dia_semana: (s as { dia_semana?: string | null }).dia_semana }, fecha), ritmosAtleta),
       // Colocada por el coach en esta fecha (movida o copiada): la plantilla no se toca.
       ajuste: ajuste ? ajuste.tipo : null,
     }))

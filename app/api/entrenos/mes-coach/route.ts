@@ -144,10 +144,10 @@ export async function GET(request: NextRequest) {
     if (clave in catalogoSemana) return
     const sem = semanaDeFecha(plan, fecha)
     if (!sem.prog || !sem.n) return
-    const pasos = pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos }, fecha)
+    const pasos = pasosParaFecha(plan, { nombre: s.nombre, pasos: s.pasos, dia_semana: s.dia_semana }, fecha)
     const v = pasos ? validarPasos(pasos) : null
     const resumen = v?.ok ? resumenSesion(v.pasos, ritmos) : null
-    const lista = ejerciciosParaFecha(plan, [...(s.ejercicios ?? [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)) as never, fecha, s.nombre) as unknown as { id: string; ejercicio?: { nombre?: string } | null; series: number | null; repeticiones: string | null; descanso_segundos: number | null; encadenado?: boolean | null; peso_sugerido: string | null; rpe: string | null; notas: string | null }[]
+    const lista = ejerciciosParaFecha(plan, [...(s.ejercicios ?? [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)) as never, fecha, s.nombre, s.dia_semana) as unknown as { id: string; ejercicio?: { nombre?: string } | null; series: number | null; repeticiones: string | null; descanso_segundos: number | null; encadenado?: boolean | null; peso_sugerido: string | null; rpe: string | null; notas: string | null }[]
     catalogoSemana[clave] = {
       semana: { n: sem.n, total: plan.duracion_semanas, descarga: sem.descarga },
       ejercicios: lista.map(e => ({ id: e.id, nombre: e.ejercicio?.nombre ?? 'Ejercicio', series: e.series, repeticiones: e.repeticiones, descanso_segundos: e.descanso_segundos, encadenado: e.encadenado ?? false, peso_sugerido: e.peso_sugerido, rpe: e.rpe, notas: e.notas })),

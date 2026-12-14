@@ -26,7 +26,7 @@ for (const [nombre, p] of Object.entries({
 }
 console.log('aplicar-plan-ia.test OK')
 async function main() {
-  const ejercicios = [{ id: 'e1', nombre: 'Rodaje continuo', tipo: 'cardio' }]
+  const ejercicios = [{ id: 'e1', nombre: 'Carrera continua', tipo: 'cardio' }]
   const payload = { ...base, plan: { sesiones: [{ nombre: 'Carrera: Rodaje', dia_semana: 'martes', ejercicios: [{ nombre: 'Rodaje continuo' }, { nombre: 'Paseo del hipopótamo' }] }] } }
   const nuevaTarea = (): AgenteTarea => ({ id: 't1', tipo: 'plan_entreno_ia', cliente_id: 'cli1', agente: 'planificador', estado: 'aprobado', prioridad: 2, payload, propuesta: 'x', comentario_coach: null, razonamiento: null, fuentes: [], created_at: '', updated_at: '', revisado_at: null, aplicado_at: null })
   const tablas = () => ({

@@ -44,7 +44,7 @@ function fakeDb(opts: { ejercicios?: { id: string; nombre: string; tipo: string 
 const datos = (sesiones: DatosGuardadoPlan['sesiones']): DatosGuardadoPlan => ({
   coachId: 'coach1', clienteId: 'cli1', nombre: 'Plan IA', descripcion: 'Porque sí', duracionSemanas: 4, faseBloque: null, sesiones,
 })
-const ejercicios = [{ id: 'e1', nombre: 'Rodaje continuo', tipo: 'cardio' }, { id: 'e2', nombre: 'Sentadilla goblet', tipo: 'fuerza' }]
+const ejercicios = [{ id: 'e1', nombre: 'Carrera continua', tipo: 'cardio' }, { id: 'e2', nombre: 'Sentadilla goblet', tipo: 'fuerza' }]
 
 async function main() {
   // Una sesión de series (con ritmo objetivo pero sin «carrera» en el nombre) no puede acabar en ejercicios de natación.
