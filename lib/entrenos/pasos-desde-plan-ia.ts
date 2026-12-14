@@ -6,6 +6,8 @@ import { validarPasos, type Paso } from './pasos'
 import { minutosDeTrabajo } from './macro-a-sesiones'
 import type { SemanaMacro } from './macrociclo'
 import type { SesionIA } from './guardar-plan'
+import { pasosDeMacro, type ContextoPasos } from './pasos-de-macro'
+import { tipoCarreraDeNombre } from './progresion-semanal'
 
 const DIAS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
@@ -36,20 +38,20 @@ const duracionBloque = (s: SesionIA, bloque: string) => {
   return t.length ? t.reduce((a, b) => a + b, 0) : null
 }
 
-export function pasosDeSesionCarrera(s: SesionIA, semana: SemanaMacro | undefined): Paso[] | null {
+export function pasosDeSesionCarrera(s: SesionIA, semana: SemanaMacro | undefined, ctx: ContextoPasos = {}): Paso[] | null {
   if (!semana || typeof s.ritmo_objetivo !== 'string' || !s.ritmo_objetivo.trim() || !s.dia_semana) return null
   const dia = DIAS.indexOf(norm(s.dia_semana))
   // Si el coach o el atleta cambió el día de la sesión, se busca la del esqueleto por tipo (solo si hay una).
-  const tipoNombre = /tirada|largo/.test(norm(s.nombre ?? '')) ? 'tirada' : /series|intervalo/.test(norm(s.nombre ?? '')) ? 'series' : /tempo|umbral/.test(norm(s.nombre ?? '')) ? 'tempo' : /rodaje|regenerativ|z2|suave/.test(norm(s.nombre ?? '')) ? 'rodaje' : null
+  const tipoNombre = tipoCarreraDeNombre(s.nombre ?? '')
   const delTipo = tipoNombre ? semana.sesiones.filter(m => m.tipo === tipoNombre) : []
   const macro = semana.sesiones.find(m => m.dia === dia) ?? (delTipo.length === 1 ? delTipo[0] : undefined)
   if (!macro) return null
   const total = macro.minutos * 60
   let pasos: Paso[] | null = null
 
-  if (macro.tipo === 'rodaje' || macro.tipo === 'tirada' || macro.tipo === 'strides') {
-    pasos = [{ tipo: 'trabajo', duracion: seg(total), objetivo: E }]
-  } else if (macro.tipo === 'tempo') {
+  // Todo lo que no son series con detalle de la IA sale del macrociclo (mismo generador que la progresión semana a semana).
+  if (macro.tipo !== 'series' && macro.tipo !== 'tempo') return pasosDeMacro(macro, semana.minutos, ctx)
+  if (macro.tipo === 'tempo') {
     const trabajo = minutosDeTrabajo(macro.minutos, semana.minutos) * 60
     const calentamiento = Math.ceil((total - trabajo) * 0.6)
     pasos = [
@@ -80,7 +82,7 @@ export function pasosDeSesionCarrera(s: SesionIA, semana: SemanaMacro | undefine
       ]
     }
   }
-  // «ritmo_carrera» no se deduce del VDOT: sin pasos hasta que el coach fije el ritmo.
+  // Series que la IA no detalló de forma legible: sin pasos (no se inventan; la lista y el reloj dirían cosas distintas).
   if (!pasos) return null
   const v = validarPasos(pasos)
   return v.ok ? v.pasos : null

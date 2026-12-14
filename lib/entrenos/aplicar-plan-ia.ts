@@ -39,16 +39,17 @@ export async function aplicarPlanEntrenoIA(db: SupabaseClient, tarea: AgenteTare
   if (!reservada?.length) return { ok: true, codigo: 'APPLIED', mensaje: 'La propuesta ya estaba aplicada' }
 
   const p = v.payload
+  const ctxPasos = { nivel: p.macrociclo?.parametros?.nivel ?? null, ritmoCarreraSegKm: p.macrociclo?.ritmoCarreraSegKm ?? null, disciplina: p.macrociclo?.disciplina ?? null }
   try {
     const g = await guardarPlanEntreno(db, {
       coachId: cliente.coach_id as string, clienteId: tarea.cliente_id, nombre: p.nombre_plan,
       descripcion: typeof p.plan.fundamentacion === 'string' ? p.plan.fundamentacion : null,
       duracionSemanas: p.duracion_semanas, faseBloque: p.fase_bloque,
       // Las sesiones de carrera salen con pasos (zonas) para el reloj y el portal.
-      sesiones: (p.plan.sesiones as SesionIA[]).map(s => ({ ...s, nombre: s.nombre ? nombreSinCifras(s.nombre) : s.nombre, pasos: pasosDeSesionCarrera(s, p.macrociclo?.semanas?.[0]) ?? undefined })),
+      sesiones: (p.plan.sesiones as SesionIA[]).map(s => ({ ...s, nombre: s.nombre ? nombreSinCifras(s.nombre) : s.nombre, pasos: pasosDeSesionCarrera(s, p.macrociclo?.semanas?.[0], ctxPasos) ?? undefined })),
     })
     // Progresión semana a semana (minutos de carrera por sesión y descarga, del macrociclo): las semanas 2-4 ya no son copia de la 1.
-    const progresion = progresionDeMacro(p.macrociclo?.semanas as never, p.duracion_semanas)
+    const progresion = progresionDeMacro(p.macrociclo?.semanas as never, p.duracion_semanas, ctxPasos)
     let avisoCoherencia = ''
     if (progresion) {
       await db.from('planes_entrenamiento').update({ progresion }).eq('id', g.planId)

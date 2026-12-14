@@ -63,7 +63,7 @@ async function main() {
     // Las dos primeras semanas ya concretas (sin IA): ritmos del VDOT, tiempos que suman la sesión.
     for (const sem of r.semanas.slice(0, 2)) {
       salida.push(`**Semana ${sem.n} (${sem.lunes}, ${sem.fase}${sem.descarga ? ', descarga' : ''}) en concreto:**`)
-      for (const x of concretarSemana(sem, r.ritmos, entrada.competicion?.disciplina)) salida.push(`- ${x.dia} · ${x.titulo} (${x.minutos} min): ${x.detalle}`)
+      for (const x of concretarSemana(sem, r.ritmos, entrada.competicion?.disciplina, entrada.nivel, r.ritmoCarreraSegKm)) salida.push(`- ${x.dia} · ${x.titulo} (${x.minutos} min): ${x.detalle}`)
       if (sem.fuerza > 0) salida.push(`- Fuerza: ${sem.fuerza} sesión(es) (las que ya tiene en su plan).`)
       salida.push('')
     }

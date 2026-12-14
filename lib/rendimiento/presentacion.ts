@@ -77,7 +77,7 @@ export interface ResumenPropuesta {
 
 const TIPO_FUNDAMENTO: Record<string, string> = { estudio: 'Estudio', libro: 'Libro', criterio: 'Criterio' }
 const ORDEN_FUNDAMENTO = ['estudio', 'libro', 'criterio']
-const TIPOS_CALIDAD = new Set(['tempo', 'series', 'ritmo_carrera'])
+const TIPOS_CALIDAD = new Set(['tempo', 'series', 'ritmo_carrera', 'fartlek'])
 
 export function resumirPropuesta(p: PayloadPlanEntrenoIA): ResumenPropuesta {
   const sesiones = ((p.plan?.sesiones as { nombre?: string; dia_semana?: string | null; duracion_min?: unknown; ritmo_objetivo?: unknown }[] | undefined) ?? [])

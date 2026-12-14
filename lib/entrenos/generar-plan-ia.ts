@@ -9,7 +9,7 @@ import type { PerfilEntrenoCliente } from '@/types'
 import { construirContextoRendimiento } from '@/lib/rendimiento/contexto'
 import { validarSemanaCarrera, tipoDeSesionCarrera, type ContextoValidacion, type ResultadoValidacion } from '@/lib/entrenos/validar-plan-carrera'
 import { DIAS_NOMBRE, diaNumero, repartirHibridas, runsDelBloque, tieneCarreraTrasEstacion, tieneTrabajoDePierna, validarRepartoSemana } from '@/lib/entrenos/reparto-semana'
-import { planificarMacrociclo, type ResultadoMacro } from '@/lib/entrenos/macrociclo'
+import { esCalidadIntensa, planificarMacrociclo, type ResultadoMacro } from '@/lib/entrenos/macrociclo'
 import { construirEntradaMacro } from '@/lib/entrenos/macro-desde-cliente'
 import { formatearRitmo } from '@/lib/entrenos/ritmos'
 import { normalizarDuracionSemanas } from '@/lib/entrenos/guardar-plan'
@@ -400,11 +400,11 @@ FUENTES: Rønnestad y Mujika 2014, Blagrove 2018 (fuerza y economía de carrera)
         const w = macrociclo.semanas[0]
         if (w) {
           if (esHibridoHyroxRunning) {
-            const NOMBRE_TIPO: Record<string, string> = { rodaje: 'rodaje fácil', tirada: 'tirada larga', tempo: 'tempo', series: 'series', ritmo_carrera: 'ritmo de carrera', strides: 'rodaje con progresiones' }
+            const NOMBRE_TIPO: Record<string, string> = { rodaje: 'rodaje fácil', tirada: 'tirada larga', tempo: 'tempo', series: 'series', ritmo_carrera: 'ritmo de carrera', strides: 'rodaje con rectas', fartlek: 'fartlek' }
             const carreraEsq = w.sesiones.map(x => `${NOMBRE_TIPO[x.tipo] ?? x.tipo} ${x.minutos} min`).join(' + ')
             protocoloDeporte = prioridadCarrera ? construirProtocoloHibridoPrioridadCarrera(faseBloqueObjetivo, carreraEsq, String(nivel)) : construirProtocoloHibridoHyroxRunning(faseBloqueObjetivo, carreraEsq, String(nivel))
           }
-          contextoValidacion.esqueleto = { minutos: w.minutos, salidas: w.salidas, tiradaMin: w.tiradaMin, sesionesCalidad: w.sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera'].includes(x.tipo)).length }
+          contextoValidacion.esqueleto = { minutos: w.minutos, salidas: w.salidas, tiradaMin: w.tiradaMin, sesionesCalidad: w.sesiones.filter(x => esCalidadIntensa(x.tipo)).length }
           const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
           const resumen = macrociclo.semanas.slice(0, 8).map(x => `S${x.n}${x.descarga ? '(descarga)' : ''} ${x.fase} ${x.minutos} min`).join(' · ')
           bloqueReloj += `\n## ESQUELETO CALCULADO DEL MACROCICLO (NO LO CAMBIES)\nLo ha calculado el motor de reglas con los datos reales del atleta. Tu trabajo es detallar la semana tipo (nombres, ritmos, ejercicios, notas), NO modificar su estructura.\n- Fase de esta primera semana: ${w.fase}${w.descarga ? ' (descarga)' : ''}. ${w.salidas} sesiones de carrera, ${w.minutos} min de carrera en total, tirada larga de ${w.tiradaMin} min, ~${w.pctSuave} % del tiempo en intensidad suave.\n- Sesiones de carrera: ${w.sesiones.map(x => `${DIAS[x.dia]}: ${x.tipo.replace('_', ' ')} ${x.minutos} min`).join('; ')}.\n- Progresión prevista: ${resumen}.\n${macrociclo.avisos.length ? `- Avisos del planificador: ${macrociclo.avisos.join(' ')}\n` : ''}${macroFaltan.length ? `- Datos que faltan (dilo en las notas del plan): ${macroFaltan.join('; ')}.\n` : ''}`
@@ -635,7 +635,7 @@ ${instruccionDuracion}
       const avisosReparto: string[] = []
       const carreras = sesionesBrutas.filter(esCarreraBruta)
       const hibridas = sesionesBrutas.filter(x => !esCarreraBruta(x))
-      const tipoMacro = (t: string) => (t === 'strides' ? 'rodaje' : t === 'ritmo_carrera' ? 'tempo' : t)
+      const tipoMacro = (t: string) => (t === 'strides' ? 'rodaje' : t === 'ritmo_carrera' || t === 'fartlek' ? 'series' : t)
       let runsFijos: { tipo: string; dia: number }[]
       if (carreras.length === esqueletoSemana.sesiones.length) {
         // Cada sesión de carrera de la IA toma el día de la del esqueleto de su mismo tipo (la más larga con la tirada).

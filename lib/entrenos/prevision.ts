@@ -26,13 +26,13 @@ export interface SesionPrevision {
 }
 
 const NOMBRE_TIPO: Record<string, string> = {
-  rodaje: 'Rodaje fácil', tirada: 'Tirada larga', series: 'Series', tempo: 'Tempo', strides: 'Rodaje con progresiones', ritmo_carrera: 'Ritmo de carrera',
+  rodaje: 'Rodaje fácil', tirada: 'Tirada larga', series: 'Series', tempo: 'Tempo', strides: 'Rodaje con rectas', ritmo_carrera: 'Ritmo de carrera', fartlek: 'Fartlek',
 }
 
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const DIAS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
 type Clase = 'calidad' | 'tirada' | 'rodaje'
-const claseMacro = (tipo: string): Clase => tipo === 'tirada' ? 'tirada' : ['series', 'tempo', 'ritmo_carrera'].includes(tipo) ? 'calidad' : 'rodaje'
+const claseMacro = (tipo: string): Clase => tipo === 'tirada' ? 'tirada' : ['series', 'tempo', 'ritmo_carrera', 'fartlek'].includes(tipo) ? 'calidad' : 'rodaje'
 const clasePlantilla = (nombre: string): Clase | null => /tirada|larga/i.test(nombre) ? 'tirada' : /series|tempo|ritmo|intervalos|fartlek/i.test(nombre) ? 'calidad' : /rodaje|trote|carrera/i.test(nombre) ? 'rodaje' : null
 
 /** Día (0 = lunes) de cada sesión de carrera del macrociclo: el que tiene su equivalente en la semana tipo; si no hay equivalente, el del macrociclo. */

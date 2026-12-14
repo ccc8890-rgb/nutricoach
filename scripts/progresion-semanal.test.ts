@@ -106,3 +106,15 @@ const prog4 = progresionDeMacro([
 ], 2)!
 assert.equal(ejercicioDeCarreraDeLaSemana({ ...cc40, repeticiones: '45min' }, 'Rodaje aeróbico', prog4, 2, 1).repeticiones, '35min')
 console.log('varios del mismo tipo OK')
+
+// Cambio de tipo dentro del bloque: el martes es rodaje en la semana 1 y tempo en la 2. El reloj debe recibir un tempo (zona T), no un rodaje de 35'.
+const prog5 = progresionDeMacro([
+  { n: 1, descarga: false, minutos: 160, sesiones: [{ dia: 1, tipo: 'rodaje', minutos: 45 }, { dia: 5, tipo: 'tirada', minutos: 70 }] },
+  { n: 2, descarga: false, minutos: 170, sesiones: [{ dia: 1, tipo: 'tempo', minutos: 45 }, { dia: 5, tipo: 'tirada', minutos: 70 }] },
+], 2, { nivel: 'intermedio' })!
+const rodajeBase = [{ tipo: 'trabajo', duracion: { unidad: 'segundos', valor: 2700 }, objetivo: { tipo: 'zona', zona: 'E' } }]
+const martesS2 = pasosDeLaSemana(rodajeBase, 'Rodaje aeróbico', prog5, 2, 1)!
+assert.ok(JSON.stringify(martesS2).includes('"zona":"T"'), 'la semana 2 del martes es un tempo')
+assert.equal(Math.round(resumenSesion(martesS2, null).duracion_s! / 60), 45)
+assert.deepEqual(pasosDeLaSemana(rodajeBase, 'Rodaje aeróbico', prog5, 1, 1), rodajeBase)
+console.log('cambio de tipo OK')

@@ -7,10 +7,11 @@
 //  - Descarga (semana marcada por el macrociclo): -35 % de series (mínimo 2), cargas -10 % y pliometría a la mitad.
 import { lunesDe, diferenciaDias } from './calendario-ajustes'
 import { validarPasos, type Paso, type PasoRepetir, type PasoSimple } from './pasos'
+import { pasosDeMacro, type ContextoPasos } from './pasos-de-macro'
 
 export interface SesionSemanaProg { tipo: string; minutos: number; /** 0 = lunes; distingue varias sesiones del mismo tipo */ dia?: number }
-export interface SemanaProg { n: number; descarga: boolean; sesiones: SesionSemanaProg[] }
-export interface ProgresionPlan { version: 1; semanas: SemanaProg[] }
+export interface SemanaProg { n: number; descarga: boolean; sesiones: SesionSemanaProg[]; /** Minutos de carrera de la semana (para dimensionar la calidad). */ minutos?: number }
+export interface ProgresionPlan { version: 1; semanas: SemanaProg[]; /** Para generar los pasos de una sesión que cambia de tipo. */ contexto?: ContextoPasos }
 
 /** Pesos de la prueba Open masculina (referencia que se muestra junto al peso de entreno; confirmar con el reglamento de la temporada). */
 export const PESOS_OPEN_MASCULINO: { patron: RegExp; texto: string }[] = [
@@ -30,16 +31,22 @@ export function semanaDelBloque(plan: { created_at: string; duracion_semanas: nu
   return n >= 1 && n <= plan.duracion_semanas ? n : null
 }
 
-export function progresionDeMacro(semanas: { n: number; descarga: boolean; sesiones: { tipo: string; minutos: number; dia?: number }[] }[] | undefined | null, duracion: number | null): ProgresionPlan | null {
+export function progresionDeMacro(semanas: { n: number; descarga: boolean; minutos?: number; sesiones: { tipo: string; minutos: number; dia?: number }[] }[] | undefined | null, duracion: number | null, contexto?: ContextoPasos): ProgresionPlan | null {
   if (!semanas?.length || !duracion) return null
-  const s = semanas.slice(0, duracion).map(x => ({ n: x.n, descarga: !!x.descarga, sesiones: x.sesiones.map(y => (typeof y.dia === 'number' ? { tipo: y.tipo, minutos: y.minutos, dia: y.dia } : { tipo: y.tipo, minutos: y.minutos })) }))
-  return s.length ? { version: 1, semanas: s } : null
+  const s = semanas.slice(0, duracion).map(x => ({
+    n: x.n, descarga: !!x.descarga,
+    ...(typeof x.minutos === 'number' ? { minutos: x.minutos } : {}),
+    sesiones: x.sesiones.map(y => (typeof y.dia === 'number' ? { tipo: y.tipo, minutos: y.minutos, dia: y.dia } : { tipo: y.tipo, minutos: y.minutos })),
+  }))
+  if (!s.length) return null
+  const ctx = contexto && Object.values(contexto).some(v => v != null) ? { contexto } : {}
+  return { version: 1, semanas: s, ...ctx }
 }
 
 export function tipoCarreraDeNombre(nombre: string): string | null {
   const n = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   if (/h[ií]brid|hyrox/.test(n)) return null
-  return /tirada|largo/.test(n) ? 'tirada' : /series|intervalo/.test(n) ? 'series' : /tempo|umbral/.test(n) ? 'tempo' : /rodaje|regenerativ|z2|suave/.test(n) ? 'rodaje' : null
+  return /tirada|largo/.test(n) ? 'tirada' : /fartlek/.test(n) ? 'fartlek' : /ritmo (de )?carrera|ritmo objetivo/.test(n) ? 'ritmo_carrera' : /series|intervalo/.test(n) ? 'series' : /tempo|umbral/.test(n) ? 'tempo' : /rectas|progresiones|strides/.test(n) ? 'strides' : /rodaje|regenerativ|z2|suave|carrera continua/.test(n) ? 'rodaje' : null
 }
 
 // ───────────────────────── Fuerza y estaciones ─────────────────────────
@@ -115,18 +122,46 @@ function minutosDe(prog: ProgresionPlan, n: number, tipo: string, dia?: number |
   return delDia.length === 1 ? delDia[0].minutos : null
 }
 
+/** Sesión del macrociclo que corresponde a esa sesión en la semana n (por día; si no hay día, solo si hay una de su tipo). */
+export function sesionMacroDe(prog: ProgresionPlan, n: number, tipo: string, dia?: number | null): SesionSemanaProg | null {
+  const sem = prog.semanas.find(s => s.n === n)
+  if (!sem) return null
+  if (dia != null && dia >= 0) {
+    const delDia = sem.sesiones.filter(s => s.dia === dia)
+    if (delDia.length === 1) return delDia[0]
+    const mismo = delDia.filter(s => s.tipo === tipo)
+    if (mismo.length === 1) return mismo[0]
+  }
+  const m = sem.sesiones.filter(s => s.tipo === tipo)
+  return m.length === 1 ? m[0] : null
+}
+
 export function pasosDeLaSemana(pasosBase: unknown, nombreSesion: string, prog: ProgresionPlan | null, n: number | null, dia?: number | null): Paso[] | null {
   const v = validarPasos(pasosBase)
   if (!v.ok) return null
   const base = v.pasos
   const tipo = tipoCarreraDeNombre(nombreSesion)
   if (!prog || !n || !tipo || n === 1) return base
+  // Si ese día cambia de tipo respecto a la semana 1 (p. ej. rodaje → tempo), la sesión de esa semana se genera entera desde el macrociclo.
+  const s1 = sesionMacroDe(prog, 1, tipo, dia); const sn = sesionMacroDe(prog, n, tipo, dia)
+  const semN = prog.semanas.find(s => s.n === n)
+  if (s1 && sn && s1.tipo !== sn.tipo && semN?.minutos) {
+    const nuevos = pasosDeMacro(sn, semN.minutos, prog.contexto)
+    if (nuevos) return nuevos
+  }
   const m1 = minutosDe(prog, 1, tipo, dia); const mn = minutosDe(prog, n, tipo, dia)
   if (!m1 || !mn || m1 === mn) return base
 
   let pasos: Paso[]
   const repetir = base.find((p): p is PasoRepetir => p.tipo === 'repetir')
-  if (repetir) {
+  const esRectas = repetir && repetir.pasos.some(p => p.tipo === 'trabajo' && p.objetivo?.tipo === 'zona' && p.objetivo.zona === 'R')
+  if (repetir && esRectas) {
+    // Rodaje con rectas: el número de rectas no cambia; el rodaje del principio absorbe los minutos.
+    const totalBase = base.reduce((a, p) => a + (p.tipo === 'repetir' ? p.veces * p.pasos.reduce((b, q) => b + (q.duracion.unidad === 'segundos' ? q.duracion.valor : 0), 0) : p.duracion.unidad === 'segundos' ? p.duracion.valor : 0), 0)
+    const delta = mn * 60 - totalBase
+    let hecho = false
+    pasos = base.map(p => { if (!hecho && p.tipo === 'trabajo' && p.duracion.unidad === 'segundos') { hecho = true; return { ...p, duracion: { unidad: 'segundos' as const, valor: Math.max(300, p.duracion.valor + delta) } } } return p })
+  } else if (repetir) {
     // Series: las repeticiones siguen el cambio de minutos de la sesión (mín. 3, como mucho +4 sobre la base).
     const veces = Math.min(repetir.veces + 4, Math.max(3, Math.round(repetir.veces * (mn / m1))))
     pasos = base.map(p => p === repetir ? { ...repetir, veces } : p)

@@ -39,7 +39,15 @@ assert.deepEqual([...new Set(m.semanas.map(s => s.fase))], ['base', 'construccio
 assert.equal(m.semanas.at(-1)!.fase, 'carrera')
 // La semana de la carrera: nada el día antes (sábado) ni el día de la prueba (domingo).
 assert.ok(m.semanas.at(-1)!.sesiones.every(x => x.dia <= 4), `sesiones en la semana de la carrera: ${JSON.stringify(m.semanas.at(-1)!.sesiones)}`)
-assert.ok(m.semanas.at(-1)!.sesiones.every(x => x.tipo === 'rodaje' || x.tipo === 'tirada'))
+// Sin tirada en la semana de la carrera: la salida más larga lleva un toque a ritmo de carrera y la última, rectas (Mujika y Padilla 2003).
+assert.ok(m.semanas.at(-1)!.sesiones.every(x => x.tipo !== 'tirada'))
+assert.equal([...m.semanas.at(-1)!.sesiones].sort((x, y) => y.minutos - x.minutos)[0].tipo, 'ritmo_carrera')
+assert.equal(m.semanas.at(-1)!.sesiones.at(-1)!.tipo, 'strides')
+assert.equal(m.ritmoCarreraSegKm, 341, '4 h en maratón = 5:41/km')
+// En la base, un intermedio hace rectas en un rodaje (no corre solo suave 6 semanas)
+assert.ok(m.semanas.filter(s => s.fase === 'base').every(s => s.sesiones.some(x => x.tipo === 'strides')))
+// La descarga no cambia de fase: pertenece al mesociclo anterior (Issurin 2010)
+m.semanas.forEach((s, i) => { if (s.descarga && i > 0) assert.equal(s.fase, m.semanas[i - 1].fase, `semana ${s.n}`) })
 assert.equal(m.semanas[0].lunes, '2026-10-12', 'hoy es sábado: el plan empieza el lunes siguiente')
 assert.ok(m.semanas.every((s, i) => i === 0 || s.lunes > m.semanas[i - 1].lunes))
 assert.ok(m.semanas.some(s => s.descarga), 'hay semanas de descarga')
@@ -222,8 +230,8 @@ for (let k = 0; k < 400; k++) {
     const dias = s.sesiones.map(x => x.dia)
     assert.equal(new Set(dias).size, dias.length, `días repetidos ${id}`)
     assert.ok(dias.every(d => d >= 0 && d <= 6))
-    const hard = s.sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera'].includes(x.tipo)).map(x => x.dia)
-    for (const d of hard) { assert.ok(!hard.includes(d + 1), `calidad seguida ${id}`); const t = s.sesiones.find(x => x.tipo === 'tirada')!; assert.notEqual(d + 1, t.dia, `calidad antes de tirada ${id}`) }
+    const hard = s.sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera', 'fartlek'].includes(x.tipo)).map(x => x.dia)
+    for (const d of hard) { assert.ok(!hard.includes(d + 1), `calidad seguida ${id}`); const t = s.sesiones.find(x => x.tipo === 'tirada'); if (t) assert.notEqual(d + 1, t.dia, `calidad antes de tirada ${id}`) }
     assert.ok(hard.length <= 2, `más de 2 de calidad ${id}`)
     assert.ok(s.pctSuave >= 75 && s.pctSuave <= 100)
     if (s.fase === 'retorno') assert.equal(hard.length, 0, `calidad al volver ${id}`)

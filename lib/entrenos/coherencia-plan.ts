@@ -3,9 +3,13 @@
 // `sesion-semana.ts` y TIENE QUE COINCIDIR entre sí. Esta comprobación cruza esas fuentes para cada semana del bloque y devuelve los
 // desajustes; la usan `verificar:motor` (con un plan de ejemplo), el script de auditoría contra la BD y la aplicación de un plan nuevo.
 import { validarPasos, resumenSesion } from './pasos'
-import { ejerciciosParaFecha, pasosParaFecha, semanaDeFecha, type EjercicioCrudo, type PlanConProgresion } from './sesion-semana'
+import { diaDeSesion, ejerciciosParaFecha, pasosParaFecha, semanaDeFecha, type EjercicioCrudo, type PlanConProgresion } from './sesion-semana'
 import { lunesDe, sumarDias } from './calendario-ajustes'
-import { tipoCarreraDeNombre } from './progresion-semanal'
+import { sesionMacroDe, tipoCarreraDeNombre } from './progresion-semanal'
+import type { Paso } from './pasos'
+
+/** true si todos los pasos van por tiempo (así su duración es exacta y comparable con los minutos del macrociclo). */
+const todoPorTiempo = (pasos: Paso[]): boolean => pasos.every(p => p.tipo === 'repetir' ? todoPorTiempo(p.pasos) : p.duracion.unidad === 'segundos')
 
 export interface SesionCoherencia { nombre: string; pasos: unknown; dia_semana?: string | null; ejercicios: (EjercicioCrudo & { orden?: number | null })[] }
 
@@ -26,6 +30,15 @@ export function comprobarCoherenciaSesion(plan: PlanConProgresion, s: SesionCohe
 
   if (pasos.ok && tipo) {
     const resumen = resumenSesion(pasos.pasos, null)
+    // Una sesión de carrera con pasos en el reloj tiene que tener su trabajo en la lista (si no, el atleta ve una sesión vacía).
+    if (!lista.some(e => e.bloque === 'principal')) p.push(`${etiqueta}: es de carrera y la lista no tiene ningún ejercicio principal.`)
+    // Los minutos del reloj deben ser los que el macrociclo pide esa semana para esa sesión (detecta sesiones que no progresan).
+    const { n, prog } = semanaDeFecha(plan, fecha)
+    const macro = prog && n ? sesionMacroDe(prog, n, tipo, diaDeSesion(s.dia_semana, fecha)) : null
+    if (macro && todoPorTiempo(pasos.pasos)) {
+      const min = Math.round((resumen.duracion_s ?? 0) / 60)
+      if (Math.abs(min - macro.minutos) > 2) p.push(`${etiqueta}: el reloj dura ${min} min y el macrociclo pide ${macro.minutos} min esa semana.`)
+    }
     const repetir = pasos.pasos.find(x => x.tipo === 'repetir')
     if (repetir && repetir.tipo === 'repetir') {
       const principal = lista.find(e => e.bloque === 'principal' && (e.series ?? 0) >= 2 && /^\s*\d{3,4}\s*m\s*$/i.test(e.repeticiones ?? ''))
@@ -55,6 +68,13 @@ export function comprobarCoherenciaPlan(plan: PlanConProgresion, sesiones: Sesio
   const inicio = lunesDe(String((plan as { created_at: string }).created_at).slice(0, 10))
   const semanas = plan.duracion_semanas ?? 0
   const volumen: number[] = []
+  // Con varias sesiones del mismo tipo en una semana, cada una necesita su día: si no, no se sabe cuál progresa cómo.
+  const { prog } = semanaDeFecha(plan, sumarDias(inicio, 0))
+  for (const sem of prog?.semanas ?? []) {
+    const cuenta = new Map<string, number>()
+    for (const x of sem.sesiones) cuenta.set(x.tipo, (cuenta.get(x.tipo) ?? 0) + 1)
+    for (const [t, c] of cuenta) if (c > 1 && sem.sesiones.some(x => x.tipo === t && x.dia == null)) out.push(`Semana ${sem.n}: ${c} sesiones de ${t} sin día en la progresión; no se puede saber cuál es cada una.`)
+  }
   for (let n = 1; n <= semanas; n++) {
     const fecha = sumarDias(inicio, (n - 1) * 7)
     let min = 0

@@ -50,4 +50,21 @@ assert.match(comprobarCoherenciaSesion(sinProgresion, conLista45 as never, '2026
 // Una descarga que no baja se detecta
 const progMala = { ...prog!, semanas: prog!.semanas.map(s => s.n === 4 ? { ...s, sesiones: s.sesiones.map(x => ({ ...x, minutos: x.minutos + 40 })) } : s) }
 assert.ok(comprobarCoherenciaPlan({ ...plan, progresion: progMala }, [tirada] as never).some(m => /descarga/.test(m)))
+// Sesión de carrera con pasos y sin ejercicio principal en la lista (el rodaje vacío de Carlos, 14-12)
+const vacia = { ...tirada, ejercicios: tirada.ejercicios.filter(e => e.bloque !== 'principal') }
+assert.ok(comprobarCoherenciaSesion(plan, vacia as never, '2026-10-13').some(m => /ningún ejercicio principal/.test(m)))
+
+// Pasos que no siguen al macrociclo (los rodajes que no progresaban, 14-12): el reloj dice 60 min y la semana 1 pide 50
+const progDistinta = { ...prog!, semanas: prog!.semanas.map(s => s.n === 1 ? { ...s, sesiones: s.sesiones.map(x => x.tipo === 'tirada' ? { ...x, minutos: 50 } : x) } : s) }
+assert.ok(comprobarCoherenciaSesion({ ...plan, progresion: progDistinta }, tirada as never, '2026-10-13').some(m => /reloj dura 60 min y el macrociclo pide 50/.test(m)))
+
+// Varias sesiones del mismo tipo sin día en la progresión
+const progAmbigua = progresionDeMacro([
+  { n: 1, descarga: false, sesiones: [{ tipo: 'rodaje', minutos: 40 }, { tipo: 'rodaje', minutos: 45 }, { tipo: 'tirada', minutos: 60 }] },
+], 1)
+assert.ok(comprobarCoherenciaPlan({ ...plan, duracion_semanas: 1, progresion: progAmbigua }, [] as never).some(m => /sin día/.test(m)))
+const progConDia = progresionDeMacro([
+  { n: 1, descarga: false, sesiones: [{ tipo: 'rodaje', minutos: 40, dia: 1 }, { tipo: 'rodaje', minutos: 45, dia: 3 }, { tipo: 'tirada', minutos: 60, dia: 5 }] },
+], 1)
+assert.deepEqual(comprobarCoherenciaPlan({ ...plan, duracion_semanas: 1, progresion: progConDia }, [] as never), [])
 console.log('coherencia-plan OK')

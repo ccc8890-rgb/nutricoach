@@ -54,14 +54,16 @@ assert.equal(diaNumero('Miércoles'), 2)
 
 // ── Macrociclo: si el atleta ya hace calidad, la fase base conserva 1 sesión; si no, sigue sin ella ──
 const base: EntradaMacro = { hoy: '2026-10-11', nivel: 'avanzado', edad: 36, sexo: 'hombre', diasDisponibles: 5, diasCorrer: 3, vdot: 45, minutosSemanaActuales: 89, competicion: null, lesiones: [], restricciones: null, recuperacion: 'alta', condicionesSalud: null, semanasParon: 0, sesionesFuerzaFijas: 3, tiradaMasLargaMin: 50 }
-const calidad = (e: EntradaMacro) => planificarMacrociclo(e).semanas[0].sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera'].includes(x.tipo)).length
+const calidad = (e: EntradaMacro) => planificarMacrociclo(e).semanas[0].sesiones.filter(x => ['tempo', 'series', 'ritmo_carrera', 'fartlek'].includes(x.tipo)).length
 assert.equal(calidad(base), 0, 'sin calidad habitual, la base con 3 salidas no lleva calidad')
+assert.ok(planificarMacrociclo(base).semanas[0].sesiones.some(x => x.tipo === 'strides'), 'pero sí rectas en un rodaje')
 assert.equal(calidad({ ...base, calidadHabitual: 1 }), 1, 'con calidad habitual, la base conserva 1 sesión')
+assert.ok(planificarMacrociclo({ ...base, calidadHabitual: 1 }).semanas[0].sesiones.some(x => x.tipo === 'fartlek'), 'y en la base es un fartlek (Buchheit y Laursen 2013)')
 assert.equal(calidad({ ...base, calidadHabitual: 1, nivel: 'principiante' }), 0, 'un principiante nunca')
 assert.equal(calidad({ ...base, calidadHabitual: 1, lesiones: ['rodilla'] }), 0, 'con lesión nunca')
 assert.equal(calidad({ ...base, calidadHabitual: 1, condicionesSalud: 'hipertensión 150/95' }), 0, 'con hipertensión nunca')
 const s1 = planificarMacrociclo({ ...base, calidadHabitual: 1 }).semanas[0]
-const dq = s1.sesiones.find(x => x.tipo === 'series')!
+const dq = s1.sesiones.find(x => x.tipo === 'fartlek')!
 const dt = s1.sesiones.find(x => x.tipo === 'tirada')!
 assert.notEqual(dq.dia + 1, dt.dia, 'calidad nunca el día antes de la tirada')
 

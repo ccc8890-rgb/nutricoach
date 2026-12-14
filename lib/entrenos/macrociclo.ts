@@ -12,7 +12,22 @@ import { ritmosDesdeVdot, type Ritmos } from './ritmos'
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 export type FaseMacro = 'retorno' | 'base' | 'construccion' | 'especifica' | 'tapering' | 'carrera'
-export type TipoSesionMacro = 'tirada' | 'rodaje' | 'tempo' | 'series' | 'ritmo_carrera' | 'strides'
+export type TipoSesionMacro = 'tirada' | 'rodaje' | 'tempo' | 'series' | 'ritmo_carrera' | 'strides' | 'fartlek'
+
+/** Sesiones de calidad que cuestan recuperación (las «progresiones» van dentro de un rodaje y no cuentan). */
+export const TIPOS_CALIDAD_INTENSA: readonly string[] = ['tempo', 'series', 'ritmo_carrera', 'fartlek']
+export const esCalidadIntensa = (t: string) => TIPOS_CALIDAD_INTENSA.includes(t)
+
+/** Distancia (km) de las pruebas de ruta con ritmo objetivo calculable. */
+const DISTANCIA_KM: Record<string, number> = { running_5k: 5, running_10k: 10, running_hm: 21.0975, running_maraton: 42.195 }
+
+/** Ritmo objetivo de la prueba (s/km) si el atleta tiene marca objetivo y la distancia es conocida; si no, null (nunca se inventa). */
+export function ritmoObjetivoCarrera(comp: { disciplina: string; tiempoObjetivoMin: number | null } | null): number | null {
+  const km = comp ? DISTANCIA_KM[comp.disciplina] : undefined
+  if (!km || !comp?.tiempoObjetivoMin || comp.tiempoObjetivoMin <= 0) return null
+  const r = (comp.tiempoObjetivoMin * 60) / km
+  return r >= 150 && r <= 600 ? Math.round(r) : null
+}
 
 export interface EntradaMacro {
   /** AAAA-MM-DD. */
@@ -75,6 +90,10 @@ export interface ResultadoMacro {
   semanasHastaCarrera: number | null
   semanas: SemanaMacro[]
   ritmos: Ritmos | null
+  /** Ritmo objetivo de la prueba (s/km), de su marca objetivo; null si no hay marca o la distancia no es de ruta. */
+  ritmoCarreraSegKm?: number | null
+  /** Disciplina de la prueba objetivo (canónica), si hay. */
+  disciplina?: string | null
   /** Parámetros que se han usado (ya normalizados) para que el coach vea con qué se ha calculado. */
   parametros: { nivel: Nivel; salidasSemana: number; volumenBase: number; volumenPico: number; crecimientoSemanal: number; descargaCada: number }
   avisos: string[]
@@ -368,10 +387,13 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
       }
     }
     previaFueDescarga = descarga
+    // Una semana de descarga cierra el mesociclo de las semanas anteriores: conserva su fase y la fase nueva empieza después
+    // (Issurin 2010: bloques de carga + descarga; así el tipo de cada sesión no cambia dentro del bloque).
+    if (descarga && i > 0 && fases[i - 1] !== fase && fases[i - 1] !== 'retorno') fases[i] = fases[i - 1]
     const minutos = redondea5(v)
     // Frandsen 2025: el riesgo sube cuando una sesión supera en > 10 % la más larga de los últimos 30 días (≈ 4 semanas).
     const refLarga = Math.max(i < 4 ? tiradaRefInicial : 0, ...semanas.slice(Math.max(0, i - 4)).map(x => Math.max(...x.sesiones.map(y => y.minutos))))
-    const semana = construirSemana({ topeSesion: refLarga * 1.1, maxSalidas: salidasTope, n: i + 1, lunes: sumarDias(inicioPlan, i * 7), fase, descarga, minutos, salidas, clase, nivel, prudente, salud, lesionado, veterano, sesionesFuerzaFijas: e.sesionesFuerzaFijas, calidadHabitual: (e.calidadHabitual ?? 0) >= 1, notas })
+    const semana = construirSemana({ topeSesion: refLarga * 1.1, maxSalidas: salidasTope, n: i + 1, lunes: sumarDias(inicioPlan, i * 7), fase: fases[i], descarga, minutos, salidas, clase, nivel, prudente, salud, lesionado, veterano, sesionesFuerzaFijas: e.sesionesFuerzaFijas, calidadHabitual: (e.calidadHabitual ?? 0) >= 1, notas })
     // Si el volumen quedó limitado por las salidas, la carga de referencia pasa a ser la real (la descarga y el tapering se calculan sobre ella).
     if (!descarga && fase !== 'tapering' && semana.notas.some(n => n.startsWith('Volumen limitado'))) volumen = Math.min(volumen, semana.minutos)
     semanas.push(semana)
@@ -396,6 +418,8 @@ export function planificarMacrociclo(e: EntradaMacro): ResultadoMacro {
     semanasHastaCarrera: comp ? semanasMax : null,
     semanas,
     ritmos,
+    ritmoCarreraSegKm: ritmoObjetivoCarrera(e.competicion),
+    disciplina: e.competicion?.disciplina ?? null,
     parametros: { nivel, salidasSemana: salidas, volumenBase: Math.round(base), volumenPico: Math.round(pico), crecimientoSemanal: crecimiento, descargaCada },
     avisos,
     datosFaltantes: [...new Set(datosFaltantes)],
@@ -449,7 +473,10 @@ function construirSemana(a: ArgSemana): SemanaMacro {
   let nCalidad = 0
   // Base: 1 sesión de calidad si es avanzado con 4+ salidas, o si ya entrena con calidad de forma habitual (no se le quita lo que ya hace; criterio de entrenador: mejor controlarla que prohibirla).
   const calidadEnBase = nivel === 'avanzado' && salidas >= 4 ? true : a.calidadHabitual === true && nivel !== 'principiante' && !a.prudente && salidas >= 3
-  if (fase === 'base') nCalidad = calidadEnBase ? 1 : 0
+  // Sin calidad intensa, la base lleva igualmente progresiones (rectas) en un rodaje si no es principiante: estímulo neuromuscular
+  // y de economía con casi nula carga (Haugen 2022: los corredores entrenados las mantienen todo el año; Daniels fase I).
+  const rectasEnBase = !calidadEnBase && nivel !== 'principiante' && !a.prudente && salidas >= 3
+  if (fase === 'base') nCalidad = calidadEnBase || rectasEnBase ? 1 : 0
   else if (fase === 'construccion') nCalidad = nivel === 'principiante' ? 1 : salidas >= 4 ? 2 : 1
   else if (fase === 'especifica') nCalidad = nivel === 'principiante' ? 1 : salidas >= 4 ? 2 : 1
   else if (fase === 'tapering') nCalidad = salidas >= 3 ? 1 : 0
@@ -479,7 +506,8 @@ function construirSemana(a: ArgSemana): SemanaMacro {
   const minutosCalidad = nCalidad > 0 ? Math.max(8, Math.round(minutos * (100 - pctSuave) / 100)) : 0
   const tiposCalidad: TipoSesionMacro[] = []
   if (nCalidad > 0) {
-    if (fase === 'base') tiposCalidad.push(a.calidadHabitual && !sinSeries ? 'series' : 'strides')
+    // Base con calidad: fartlek (cambios de ritmo cortos, menos exigente que unas series estructuradas; Buchheit y Laursen 2013).
+    if (fase === 'base') tiposCalidad.push(calidadEnBase && !sinSeries ? 'fartlek' : 'strides')
     else if (fase === 'construccion') tiposCalidad.push('tempo', ...(sinSeries ? [] : ['series' as const]))
     else if (fase === 'especifica') tiposCalidad.push(clase === 'corta' || clase === 'media' ? 'series' : 'ritmo_carrera', 'tempo')
     else if (fase === 'tapering') tiposCalidad.push(sinSeries ? 'tempo' : 'series')
@@ -531,12 +559,22 @@ function construirSemana(a: ArgSemana): SemanaMacro {
     candidata.minutos += 5
     sobrante -= 5
   }
+  // Semana de la carrera: no hay «tirada»; la primera salida lleva unos minutos a ritmo de carrera (se mantiene la intensidad y se baja el volumen:
+  // Mujika y Padilla 2003, Bosquet 2007) y el resto son rodajes cortos con rectas.
+  if (a.fase === 'carrera') for (const x of sesiones) if (x.tipo === 'tirada') x.tipo = 'rodaje'
   // Semana de la carrera: sin sesión el día antes ni el de la prueba; la más larga, lo más lejos posible de la prueba.
   if (a.fase === 'carrera' && a.diaCarrera !== undefined && a.diaCarrera >= 3) {
     const libres = [0, 1, 2, 3, 4, 5, 6].filter(d => d < a.diaCarrera! - 1)
     const orden = [...sesiones].sort((x, y) => y.minutos - x.minutos)
     orden.forEach((x, i) => { x.dia = libres[Math.min(libres.length - 1, Math.round((i * (libres.length - 1)) / Math.max(1, orden.length - 1)))] })
     sesiones.sort((x, y) => x.dia - y.dia)
+  }
+  // Ya con los días puestos: la salida más larga (la más alejada de la prueba) lleva el toque a ritmo de carrera y la última, rectas.
+  if (a.fase === 'carrera' && !sinIntensidad && sesiones.length >= 2) {
+    const larga = [...sesiones].sort((x, y) => y.minutos - x.minutos || x.dia - y.dia)[0]
+    if (larga.minutos >= 30) larga.tipo = 'ritmo_carrera'
+    const otras = sesiones.filter(x => x !== larga).sort((x, y) => x.dia - y.dia)
+    if (otras.length) otras[otras.length - 1].tipo = 'strides'
   }
   const total = sesiones.reduce((s, x) => s + x.minutos, 0)
   // Fuerza: 2 sesiones (Blagrove 2018; Balsalobre 2016), 1 en el tapering y ninguna en la semana de carrera; si ya tiene fijas, las suyas.
@@ -554,7 +592,10 @@ function fundamentosDe(a: { nivel: Nivel; comp: { disciplina: string } | null; s
   f.push({ regla: `Semana de descarga cada ${a.descargaCada} semanas (−30 %)`, tipo: 'libro', fuente: 'Fitzgerald (80/20: cada 3 semanas), Pfitzinger, Daniels. La cifra exacta del −30 % es práctica habitual, no de un estudio.' })
   f.push({ regla: 'La mayor parte del tiempo en intensidad suave; la calidad se limita (≤ 2 sesiones, nunca seguidas ni el día antes de la tirada)', tipo: 'estudio', fuente: 'Casado et al. 2022 (revisión sistemática, corredores de élite: reparto piramidal/polarizado). Los límites por sesión son criterio de entrenador.' })
   f.push({ regla: 'Tirada larga con tope por prueba y por peso sobre la semana (≤ 150 min en general)', tipo: 'libro', fuente: 'Daniels (≤ 25 % del kilometraje y ≤ 2 h 30 min; cifras de segunda mano †). Con pocas salidas se tolera más peso.' })
-  if (a.semanas.some(x => x.sesiones.some(y => ['tempo', 'series', 'ritmo_carrera'].includes(y.tipo)))) f.push({ regla: 'Trabajo intenso por sesión ≤ ~12 % del volumen semanal y ≤ 40 min', tipo: 'libro', fuente: 'Daniels (tempo ≤ 10 %, intervalos ≤ 8 % del kilometraje semanal; †).' })
+  if (a.semanas.some(x => x.sesiones.some(y => esCalidadIntensa(y.tipo)))) f.push({ regla: 'Trabajo intenso por sesión ≤ ~12 % del volumen semanal y ≤ 40 min', tipo: 'libro', fuente: 'Daniels (tempo ≤ 10 %, intervalos ≤ 8 % del kilometraje semanal; †).' })
+  if (a.semanas.some(x => x.sesiones.some(y => y.tipo === 'strides'))) f.push({ regla: 'Progresiones (rectas de 20 s) en un rodaje, también en la base', tipo: 'estudio', fuente: 'Haugen et al. 2022 (revisión de corredores de élite: sprints cortos y rectas a lo largo de todo el año) y Buchheit y Laursen 2013, parte II (estímulo neuromuscular con muy poca carga). La dosis concreta (6 × 20 s) es criterio de entrenador (Daniels).' })
+  if (a.semanas.some(x => x.sesiones.some(y => y.tipo === 'fartlek'))) f.push({ regla: 'Fartlek como primera calidad (base) antes de las series estructuradas', tipo: 'estudio', fuente: 'Buchheit y Laursen 2013, parte I (intervalos cortos 1:1 como entrada a la intensidad alta). El paso de fartlek a series es progresión clásica de entrenador.' })
+  f.push({ regla: 'Las fases cambian tras la semana de descarga (cada bloque = semanas de carga + descarga)', tipo: 'libro', fuente: 'Issurin 2010 (periodización por bloques) y práctica de Pfitzinger/Daniels; así el tipo de cada sesión se mantiene dentro del bloque.' })
   if (a.comp) f.push({ regla: 'Reducción previa a la prueba (2 semanas en pruebas largas, 1 en cortas; semana de la carrera lo más ligera)', tipo: 'estudio', fuente: 'Mujika & Padilla 2003 y Bosquet 2007 (reducir volumen ~40-60 % manteniendo la intensidad). Pfitzinger usa 3 semanas en maratón.' })
   if (a.retorno) f.push({ regla: 'Vuelta tras un parón: la mitad de los días perdidos al 50 % y la otra mitad al 75 %, solo carrera suave', tipo: 'libro', fuente: 'Daniels (†); con parones largos se reconstruye por completo.' })
   if (a.fuerza) f.push({ regla: 'Fuerza: 2 sesiones por semana (1 en la reducción, ninguna la semana de la carrera)', tipo: 'estudio', fuente: 'Blagrove 2018 y Balsalobre 2016 (fuerza y economía de carrera).' })

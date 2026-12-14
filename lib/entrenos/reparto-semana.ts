@@ -12,8 +12,8 @@
 //  - Los días distintos de entreno no superan los días disponibles del atleta; siempre queda al menos un día de descanso completo.
 export const DIAS_NOMBRE = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const
 
-export type TipoRunEsqueleto = 'rodaje' | 'tirada' | 'tempo' | 'series' | 'ritmo_carrera' | 'strides'
-const ES_CALIDAD = (t: string) => t === 'tempo' || t === 'series' || t === 'ritmo_carrera'
+export type TipoRunEsqueleto = 'rodaje' | 'tirada' | 'tempo' | 'series' | 'ritmo_carrera' | 'strides' | 'fartlek'
+const ES_CALIDAD = (t: string) => t === 'tempo' || t === 'series' || t === 'ritmo_carrera' || t === 'fartlek'
 
 export interface RunFijo { tipo: string; dia: number }
 

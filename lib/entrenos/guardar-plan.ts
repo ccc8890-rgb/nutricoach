@@ -3,6 +3,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { bloqueEjercicioGenerado } from '@/lib/training/generated-session-blocks'
 import { esPliometria } from '@/lib/entrenos/hyrox-estaciones'
+import { resumenSesion, validarPasos } from '@/lib/entrenos/pasos'
+import { tipoCarreraDeNombre } from '@/lib/entrenos/progresion-semanal'
 
 // Palabras genéricas que no aportan al matching
 const STOP_WORDS = new Set(['con', 'de', 'en', 'el', 'la', 'los', 'las', 'y', 'a', 'al', 'del'])
@@ -165,6 +167,15 @@ export function normalizarDuracionSemanas(v: unknown): number | null {
   return r >= 1 && r <= 52 ? r : null
 }
 
+/** Minutos de una sesión de carrera con pasos (para la línea de respaldo «Carrera continua»); null si no es de carrera o no se puede medir. */
+export function minutosDeCarrera(s: SesionIA): number | null {
+  if (!tipoCarreraDeNombre(s.nombre ?? '')) return null
+  const v = validarPasos(s.pasos)
+  if (!v.ok) return null
+  const seg = resumenSesion(v.pasos, null).duracion_s
+  return seg && seg > 0 ? Math.round(seg / 60) : null
+}
+
 export interface ResultadoGuardadoPlan { planId: string; sesiones: number; ejerciciosVinculados: number; ejerciciosOmitidos: string[] }
 
 /**
@@ -205,6 +216,7 @@ export async function guardarPlanEntreno(sb: SupabaseClient, d: DatosGuardadoPla
       sesionesCreadas.push(sesion.id as string)
 
       const ejercicios = s.ejercicios ?? []
+      let principales = 0
       for (let j = 0; j < ejercicios.length; j++) {
         const ej = ejercicios[j]
         const nombreEj = (ej.nombre ?? '').trim()
@@ -226,6 +238,20 @@ export async function guardarPlanEntreno(sb: SupabaseClient, d: DatosGuardadoPla
         })
         if (errEj) throw new Error('ejercicio')
         vinculados++
+        if (bloqueEjercicioGenerado(ej.bloque) === 'principal') principales++
+      }
+      // Red de seguridad: una sesión de carrera con pasos nunca se queda sin su trabajo en la lista (el atleta vería una sesión vacía).
+      const minCarrera = principales === 0 ? minutosDeCarrera(s) : null
+      if (minCarrera) {
+        const { data: cc } = await sb.from('ejercicios').select('id').ilike('nombre', 'carrera continua').limit(1).maybeSingle()
+        if (cc?.id) {
+          const { error: errCc } = await sb.from('sesion_ejercicios').insert({
+            sesion_id: sesion.id, ejercicio_id: cc.id, bloque: 'principal', series: 1, repeticiones: `${minCarrera}min`,
+            descanso_segundos: null, notas: null, orden: ejercicios.length + 1, encadenado: false, peso_sugerido: null,
+          })
+          if (errCc) throw new Error('ejercicio')
+          vinculados++
+        }
       }
     }
 
