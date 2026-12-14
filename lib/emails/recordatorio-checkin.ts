@@ -64,25 +64,32 @@ export async function sendRecordatorioCheckinEmail(params: {
     to: string
     nombre: string
     portalUrl: string
-}): Promise<void> {
+}): Promise<boolean> {
     const { Resend } = await import('resend')
     const apiKey = process.env.RESEND_API_KEY
     if (!apiKey) {
         console.warn('[sendRecordatorioCheckinEmail] RESEND_API_KEY no configurada — email no enviado')
-        return
+        return false
     }
     const resend = new Resend(apiKey)
     const fromEmail = process.env.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev'
     const fromName = process.env.RESEND_FROM_NAME ?? 'NutriCoach'
     try {
-        await resend.emails.send({
+        // Resend no lanza: devuelve { error } (clave inválida, dominio sin verificar…). Hay que mirarlo o el fallo pasa por un envío correcto.
+        const { error } = await resend.emails.send({
             from: `${fromName} <${fromEmail}>`,
             to: params.to,
             subject: `¿Cómo fue tu semana, ${params.nombre}? 💪`,
             html: recordatorioCheckinEmailHtml(params.nombre, params.portalUrl),
         })
+        if (error) {
+            console.error('[sendRecordatorioCheckinEmail] Resend rechazó el envío:', error.name, error.message)
+            return false
+        }
         console.log(`[sendRecordatorioCheckinEmail] ✅ Email enviado a ${params.to}`)
+        return true
     } catch (err) {
         console.error('[sendRecordatorioCheckinEmail] Error al enviar email:', err)
+        return false
     }
 }

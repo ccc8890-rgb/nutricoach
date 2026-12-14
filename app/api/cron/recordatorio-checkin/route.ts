@@ -79,9 +79,14 @@ export async function GET(request: Request) {
             // 3. Si lleva 7+ días sin check-in, enviar recordatorio
             if (diasSinCheckin >= 7) {
                 const portalUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? 'https://nutricoach.vercel.app'}/cliente`
-                await sendRecordatorioCheckinEmail({ to: email, nombre, portalUrl })
-                resultados.enviados++
-                resultados.detalles.push(`[${cliente.id}] ✅ recordatorio enviado a ${email} (${diasSinCheckin}d sin check-in)`)
+                const ok = await sendRecordatorioCheckinEmail({ to: email, nombre, portalUrl })
+                if (ok) {
+                    resultados.enviados++
+                    resultados.detalles.push(`[${cliente.id}] ✅ recordatorio enviado a ${email} (${diasSinCheckin}d sin check-in)`)
+                } else {
+                    resultados.errores++
+                    resultados.detalles.push(`[${cliente.id}] ❌ el correo no salió (Resend lo rechazó o falta la clave)`)
+                }
             } else {
                 resultados.saltados++
                 resultados.detalles.push(`[${cliente.id}] saltado — ${diasSinCheckin}d desde último check-in`)
@@ -93,7 +98,7 @@ export async function GET(request: Request) {
     }
 
     console.log('[cron/recordatorio-checkin] Resultados:', resultados)
-    await registrarCron(db, 'recordatorio-checkin', resultados.errores, `${resultados.enviados} enviados, ${resultados.saltados} saltados`)
+    await registrarCron(db, 'recordatorio-checkin', resultados.errores, `${resultados.enviados} enviados, ${resultados.saltados} saltados${resultados.errores ? `, ${resultados.errores} sin enviar` : ''}`)
 
     return NextResponse.json(resultados)
 }

@@ -93,12 +93,12 @@ export async function sendWelcomeEmail(params: {
     to: string
     nombre: string
     appUrl: string
-}): Promise<void> {
+}): Promise<boolean> {
     const { Resend } = await import('resend')
     const apiKey = process.env.RESEND_API_KEY
     if (!apiKey) {
         console.warn('[sendWelcomeEmail] RESEND_API_KEY no configurada — email no enviado')
-        return
+        return false
     }
 
     const resend = new Resend(apiKey)
@@ -106,15 +106,22 @@ export async function sendWelcomeEmail(params: {
     const fromName = process.env.RESEND_FROM_NAME ?? 'NutriCoach'
 
     try {
-        await resend.emails.send({
+        // Resend no lanza: devuelve { error } (clave inválida, dominio sin verificar…). Hay que mirarlo o el fallo pasa por un envío correcto.
+        const { error } = await resend.emails.send({
             from: `${fromName} <${fromEmail}>`,
             to: params.to,
             subject: `¡Bienvenido a NutriCoach, ${params.nombre}! Tu camino empieza aquí`,
             html: welcomeEmailHtml(params.nombre, params.appUrl),
         })
+        if (error) {
+            console.error('[sendWelcomeEmail] Resend rechazó el envío:', error.name, error.message)
+            return false
+        }
         console.log(`[sendWelcomeEmail] ✅ Bienvenida enviada a ${params.to}`)
+        return true
     } catch (err) {
         console.error('[sendWelcomeEmail] Error al enviar email:', err)
         // No propagamos el error — el registro debe funcionar aunque el email falle
+        return false
     }
 }
